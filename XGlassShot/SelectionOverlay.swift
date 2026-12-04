@@ -4,13 +4,14 @@ import AppKit
 
 @MainActor
 class SelectionOverlay: ObservableObject {
-    var onConfirm: (@MainActor (CGRect, [CGRect], NSScreen) async -> Void)?
-    var onCancel: (@MainActor () async -> Void)?
+    var onConfirm: (@MainActor (CGRect, [CGRect], NSScreen, CGImage?) -> Void)?
+    var onCancel: (@MainActor () -> Void)?
 
     @Published var selectionRect: CGRect = .zero
     @Published var isActive: Bool = false
 
     private var windows: [NSWindow] = []
+    private var snapshots: [UInt32: CGImage] = [:]
     @Published private(set) var currentScreen: NSScreen?
     private var screenObserver: NSObjectProtocol?
     
@@ -19,21 +20,13 @@ class SelectionOverlay: ObservableObject {
 
     private var eventMonitor: Any?
 
-    func show(on selectedScreen: NSScreen? = nil) {
+    func show(screens: [NSScreen], snapshots: [UInt32: CGImage]) {
         guard !isActive else { return }
+        self.snapshots = snapshots
         isActive = true
         setupInputMonitoring()
-        NSApp.activate(ignoringOtherApps: true)
-
-        let screens = NSScreen.screens.filter { screen in
-            selectedScreen == nil || (selectedScreen?.displayIdentifier != 0 && screen.displayIdentifier == selectedScreen?.displayIdentifier)
-        }
-        guard !screens.isEmpty else {
-            Task { await onCancel?() }
-            return
-        }
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in await self?.onCancel?() }
+            MainActor.assumeIsolated { self?.onCancel?() }
         }
         // Restrict explicit display choices, otherwise allow selection on any display.
         for screen in screens {
@@ -58,7 +51,9 @@ class SelectionOverlay: ObservableObject {
                 .ignoresCycle
             ]
 
-            let hostingView = NSHostingView(rootView: SelectionOverlayView(overlay: self, screen: screen))
+            let hostingView = NSHostingView(rootView: SelectionOverlayView(
+                overlay: self, screen: screen, snapshot: snapshots[screen.displayIdentifier]
+            ))
             hostingView.frame = NSRect(origin: .zero, size: screen.frame.size)
             overlayWindow.contentView = hostingView
 
@@ -66,16 +61,8 @@ class SelectionOverlay: ObservableObject {
             windows.append(overlayWindow)
         }
 
-        // Make the window under the cursor key so the first click starts selection on that monitor
-        let mouseLocation = NSEvent.mouseLocation
-        if let screenUnderMouse = screens.first(where: { $0.frame.contains(mouseLocation) }),
-           let idx = screens.firstIndex(where: { $0 === screenUnderMouse }),
-           idx < windows.count {
-            let keyWindow = windows[idx]
-            DispatchQueue.main.async { keyWindow.makeKeyAndOrderFront(nil) }
-        } else if let first = windows.first {
-            DispatchQueue.main.async { first.makeKeyAndOrderFront(nil) }
-        }
+        let index = screens.firstIndex { $0.frame.contains(NSEvent.mouseLocation) } ?? 0
+        windows[index].makeKey()
     }
 
     func hide() {
@@ -89,6 +76,9 @@ class SelectionOverlay: ObservableObject {
             window.contentView = nil
         }
         windows.removeAll()
+        snapshots.removeAll()
+        onConfirm = nil
+        onCancel = nil
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
         isActive = false
@@ -118,9 +108,7 @@ class SelectionOverlay: ObservableObject {
             confirmSelection()
             return nil
         } else if event.keyCode == 53 { // Escape
-            Task { @MainActor in
-                await onCancel?()
-            }
+            onCancel?()
             return nil // Consume event
         }
 
@@ -131,26 +119,21 @@ class SelectionOverlay: ObservableObject {
         guard isActive else { return }
         guard let screen = currentScreen else {
             // No screen selected yet — hide the overlay so the user isn't stuck
-            Task { @MainActor in
-                await onCancel?()
-            }
+            onCancel?()
             return
         }
         guard selectionRect.width > 10 && selectionRect.height > 10 else {
             // Selection too small — hide overlay so the user isn't stuck with
             // a persistent dim and a swallowed Enter key
-            Task { @MainActor in
-                await onCancel?()
-            }
+            onCancel?()
             return
         }
         let rect = selectionRect
         let ann = annotations
-        // Hide first so the overlay is off-screen before the async capture begins
+        let snapshot = snapshots[screen.displayIdentifier]
+        let onConfirm = onConfirm
         hide()
-        Task { @MainActor in
-            await onConfirm?(rect, ann, screen)
-        }
+        onConfirm?(rect, ann, screen, snapshot)
     }
 
     func isSelectedScreen(_ screen: NSScreen) -> Bool {
@@ -166,6 +149,7 @@ class SelectionOverlay: ObservableObject {
 struct SelectionOverlayView: View {
     @ObservedObject var overlay: SelectionOverlay
     let screen: NSScreen
+    let snapshot: CGImage?
 
     @State private var hoveredEdge: ResizeEdge = .none
     @State private var isResizing: Bool = false
@@ -188,6 +172,12 @@ struct SelectionOverlayView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
+                if let snapshot {
+                    Image(decorative: snapshot, scale: 1)
+                        .resizable()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .allowsHitTesting(false)
+                }
                 VStack {
                     HStack {
                         Label(screen.localizedName, systemImage: "display")

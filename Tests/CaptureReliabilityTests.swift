@@ -21,6 +21,19 @@ final class CaptureReliabilityTests: XCTestCase {
         }
     }
 
+    func testSnapshotCropUsesDisplayLocalTopLeftPixelsAtEachBackingScale() throws {
+        let displaySize = CGSize(width: 2048, height: 1152)
+        let region = CGRect(x: 110.5, y: 36.25, width: 250, height: 110)
+        XCTAssertEqual(try CaptureGeometry.pixels(for: region, displaySize: displaySize, imageSize: displaySize), region)
+        XCTAssertEqual(
+            try CaptureGeometry.pixels(for: region, displaySize: displaySize, imageSize: CGSize(width: 4096, height: 2304)),
+            CGRect(x: 221, y: 72.5, width: 500, height: 220)
+        )
+        XCTAssertThrowsError(try CaptureGeometry.pixels(
+            for: region.offsetBy(dx: 2000, dy: 0), displaySize: displaySize, imageSize: displaySize
+        ))
+    }
+
     func testPreviewKeepsRetinaDetailWithoutLoadingTheFullImage() throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

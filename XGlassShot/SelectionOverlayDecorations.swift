@@ -192,9 +192,7 @@ class SelectionWindow: NSPanel {
         return true
     }
 
-    override var canBecomeMain: Bool {
-        return true
-    }
+    override var canBecomeMain: Bool { false }
 }
 
 struct MouseTrackingViewWrapper: NSViewRepresentable {

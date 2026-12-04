@@ -22,6 +22,14 @@ enum CaptureGeometry {
         }
         return region
     }
+
+    static func pixels(for region: CGRect, displaySize: CGSize, imageSize: CGSize) throws -> CGRect {
+        let region = try self.region(region, in: CGRect(origin: .zero, size: displaySize))
+        let scaleX = imageSize.width / displaySize.width
+        let scaleY = imageSize.height / displaySize.height
+        return CGRect(x: region.minX * scaleX, y: region.minY * scaleY,
+                      width: region.width * scaleX, height: region.height * scaleY)
+    }
 }
 
 enum CaptureGeometryError: LocalizedError {

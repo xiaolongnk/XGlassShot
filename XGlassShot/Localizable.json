@@ -1,5 +1,7 @@
 {
   "en": {
+    "Capture in 3 Seconds": "Capture in 3 Seconds",
+    "Capture in 5 Seconds": "Capture in 5 Seconds",
     "Custom image": "Custom image",
     "Choose a background image": "Choose a background image",
     "Could not read or save this image. Try another image.": "Could not read or save this image. Try another image.",
@@ -127,6 +129,8 @@
     "Choose a different combination for each action.": "Choose a different combination for each action."
   },
   "zh-Hans": {
+    "Capture in 3 Seconds": "3 秒后截图",
+    "Capture in 5 Seconds": "5 秒后截图",
     "Custom image": "自定义图片",
     "Choose a background image": "选择背景图片",
     "Could not read or save this image. Try another image.": "无法读取或保存此图片，请尝试其他图片。",
@@ -254,6 +258,8 @@
     "Choose a different combination for each action.": "请为每个操作选择不同的组合键。"
   },
   "ja": {
+    "Capture in 3 Seconds": "3 秒後に撮影",
+    "Capture in 5 Seconds": "5 秒後に撮影",
     "record": "録画",
     "capture": "キャプチャ",
     "ready_to_capture": "準備完了",
@@ -381,6 +387,8 @@
     "Choose a different combination for each action.": "各操作に異なるキーの組み合わせを選んでください。"
   },
   "es": {
+    "Capture in 3 Seconds": "Capturar en 3 segundos",
+    "Capture in 5 Seconds": "Capturar en 5 segundos",
     "record": "Grabar",
     "capture": "Capturar",
     "ready_to_capture": "Listo para Capturar",
@@ -508,6 +516,8 @@
     "Choose a different combination for each action.": "Elige una combinación distinta para cada acción."
   },
   "fr": {
+    "Capture in 3 Seconds": "Capturer dans 3 secondes",
+    "Capture in 5 Seconds": "Capturer dans 5 secondes",
     "record": "Enregistrer",
     "capture": "Capturer",
     "ready_to_capture": "Prêt à Capturer",
@@ -635,6 +645,8 @@
     "Choose a different combination for each action.": "Choisissez une combinaison différente pour chaque action."
   },
   "de": {
+    "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
+    "Capture in 5 Seconds": "Aufnahme in 5 Sekunden",
     "record": "Aufnehmen",
     "capture": "Erfassen",
     "ready_to_capture": "Bereit zum Erfassen",
@@ -762,6 +774,8 @@
     "Choose a different combination for each action.": "Wähle für jede Aktion eine andere Tastenkombination."
   },
   "ko": {
+    "Capture in 3 Seconds": "3초 후 캡처",
+    "Capture in 5 Seconds": "5초 후 캡처",
     "record": "녹화",
     "capture": "캡처",
     "ready_to_capture": "캡처 준비 완료",
@@ -889,6 +903,8 @@
     "Choose a different combination for each action.": "각 동작에 다른 키 조합을 선택하세요."
   },
   "zh-Hant": {
+    "Capture in 3 Seconds": "3 秒後截圖",
+    "Capture in 5 Seconds": "5 秒後截圖",
     "record": "錄製",
     "capture": "截圖",
     "ready_to_capture": "準備就緒",
@@ -1019,6 +1035,8 @@
     "Choose a different combination for each action.": "請為每個操作選擇不同的組合鍵。"
   },
   "it": {
+    "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
+    "Capture in 5 Seconds": "Acquisisci tra 5 secondi",
     "record": "Registra",
     "capture": "Cattura",
     "ready_to_capture": "Pronto a Catturare",
@@ -1149,6 +1167,8 @@
     "Choose a different combination for each action.": "Scegli una combinazione diversa per ogni azione."
   },
   "nl": {
+    "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
+    "Capture in 5 Seconds": "Schermafbeelding over 5 seconden",
     "record": "Opnemen",
     "capture": "Vastleggen",
     "ready_to_capture": "Klaar om vast te leggen",

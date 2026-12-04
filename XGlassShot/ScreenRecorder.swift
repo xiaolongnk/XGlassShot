@@ -88,42 +88,61 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
-    @MainActor
-    func captureScreenshot(region: CGRect, annotations: [CGRect], screen: NSScreen, quality: CaptureQuality) async throws -> URL {
-        // Find the SCDisplay matching the NSScreen
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let targetDisplay = findDisplay(for: screen, in: content.displays) else {
-            throw ScreenRecorderError.noDisplayFound
+    func captureDisplaySnapshots(screens: [NSScreen], content: SCShareableContent) async throws -> [UInt32: CGImage] {
+        try await withThrowingTaskGroup(of: (UInt32, CGImage).self) { group in
+            for screen in screens {
+                guard let display = findDisplay(for: screen, in: content.displays),
+                      display.frame.size == screen.frame.size else {
+                    throw CaptureGeometryError.displayUnavailable
+                }
+                let filter = SCContentFilter(display: display, excludingWindows: [])
+                filter.includeMenuBar = true
+                let config = SCStreamConfiguration()
+                let scale = CGFloat(filter.pointPixelScale)
+                config.width = Int(ceil(display.frame.width * scale))
+                config.height = Int(ceil(display.frame.height * scale))
+                config.pixelFormat = kCVPixelFormatType_32BGRA
+                config.showsCursor = false
+                let id = display.displayID
+                group.addTask {
+                    let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+                    return (id, image)
+                }
+            }
+            var snapshots: [UInt32: CGImage] = [:]
+            for try await (id, image) in group { snapshots[id] = image }
+            return snapshots
         }
+    }
 
-        // Convert selection rect (relative to screen) to display coordinates
-        let displayRegion = try convertToDisplayCoordinates(region, screen: screen, display: targetDisplay)
-
-        // Validate region dimensions
-        guard displayRegion.width >= 1 && displayRegion.height >= 1 else {
-            throw ScreenRecorderError.writerSetupFailed
-        }
-
-        // Apply quality scale factor to capture dimensions
-        // We use the original region (points) * scaleFactor (1x or 2x)
+    func saveScreenshot(snapshot: CGImage, region: CGRect, annotations: [CGRect], screen: NSScreen, quality: CaptureQuality) async throws -> URL {
+        let pixels = try CaptureGeometry.pixels(
+            for: region, displaySize: screen.frame.size,
+            imageSize: CGSize(width: snapshot.width, height: snapshot.height)
+        )
         let scaleFactor = quality.scaleFactor
-        let captureWidth = Int(ceil(region.width * scaleFactor))
-        let captureHeight = Int(ceil(region.height * scaleFactor))
+        let width = Int(ceil(region.width * scaleFactor))
+        let height = Int(ceil(region.height * scaleFactor))
+        // Crop in top-left display pixels. Draw the enclosing pixels at the requested
+        // output scale, retaining the fractional offset at the selection edges.
+        let imageBounds = CGRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
+        let enclosingPixels = pixels.integral.intersection(imageBounds)
+        guard let cropped = snapshot.cropping(to: enclosingPixels),
+              let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: snapshot.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+              ) else { throw ScreenRecorderError.writerSetupFailed }
+        let scaleX = CGFloat(width) / pixels.width
+        let scaleY = CGFloat(height) / pixels.height
+        context.interpolationQuality = .high
+        context.draw(cropped, in: CGRect(
+            x: (enclosingPixels.minX - pixels.minX) * scaleX,
+            y: (pixels.maxY - enclosingPixels.maxY) * scaleY,
+            width: enclosingPixels.width * scaleX, height: enclosingPixels.height * scaleY
+        ))
+        guard let image = context.makeImage() else { throw ScreenRecorderError.writerSetupFailed }
 
-        print("Screenshot at \(quality.description): \(captureWidth)x\(captureHeight)")
-
-        // Create configuration
-        let filter = SCContentFilter(display: targetDisplay, excludingWindows: [])
-        let config = SCStreamConfiguration()
-        config.sourceRect = displayRegion
-        config.width = captureWidth
-        config.height = captureHeight
-        config.pixelFormat = kCVPixelFormatType_32BGRA
-        config.showsCursor = true
-
-        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-
-        
         // Apply outline if configured
         var finalImage = image
         if StorageManager.shared.addScreenshotOutline {
@@ -134,7 +153,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         
         // Draw annotations
         if !annotations.isEmpty {
-            if let annotatedImage = drawAnnotations(on: finalImage, annotations: annotations, sourceRect: displayRegion, scaleFactor: scaleFactor) {
+            if let annotatedImage = drawAnnotations(on: finalImage, annotations: annotations, scaleFactor: scaleFactor) {
                 finalImage = annotatedImage
             }
         }
@@ -220,7 +239,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     }
     
     /// Draws red rectangle annotations on the image
-    private func drawAnnotations(on cgImage: CGImage, annotations: [CGRect], sourceRect: CGRect, scaleFactor: CGFloat) -> CGImage? {
+    private func drawAnnotations(on cgImage: CGImage, annotations: [CGRect], scaleFactor: CGFloat) -> CGImage? {
         let width = cgImage.width
         let height = cgImage.height
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
@@ -248,15 +267,6 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         context.setStrokeColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0) // Red
         context.setLineWidth(2.0 * scaleFactor) // Scale line width with quality
         
-        // Annotations are relative to the selection rect (sourceRect).
-        // Since the image IS the selection rect content, we just need to scale them.
-        // However, the coordinate system of Core Graphics has Y-axis flipping potentially relative to SwiftUI.
-        // SwiftUI: (0,0) is Top-Left. Core Graphics (context): (0,0) is usually Bottom-Left, BUT
-        // for bitmap contexts created like this, it often matches if we don't apply transforms.
-        // Actually, CGImage coordinates: (0,0) is top-left when processing data usually, 
-        // but `context.draw` might flip if we are not careful or depending on how the image was created.
-        // Let's assume standard mapping first: scale annotation logic.
-        
         for annotation in annotations {
              // Annotation rects are relative to the capture region (0,0 at top-left of selection)
              // We just need to scale them to the capture resolution
@@ -283,7 +293,6 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 
 enum ScreenRecorderError: LocalizedError {
     case alreadyRecording
-    case noDisplayFound
     case writerSetupFailed
     case notRecording
     case writerNotAvailable
@@ -295,8 +304,6 @@ enum ScreenRecorderError: LocalizedError {
         switch self {
         case .alreadyRecording:
             return "Recording is already in progress"
-        case .noDisplayFound:
-            return "No display found"
         case .writerSetupFailed:
             return "Failed to setup video writer"
         case .notRecording:

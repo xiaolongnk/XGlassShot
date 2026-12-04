@@ -21,13 +21,18 @@ final class PermissionManager: ObservableObject {
     }
     
     func checkLivePermission() async -> Bool {
+        await liveCaptureContent() != nil
+    }
+
+    func liveCaptureContent() async -> SCShareableContent? {
         do {
-            _ = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             hasPermission = true
+            return content
         } catch {
             hasPermission = false
+            return nil
         }
-        return hasPermission
     }
 
     func updatePermissionStatus() {

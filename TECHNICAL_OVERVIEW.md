@@ -4,7 +4,7 @@ The GUI is a sandboxed SwiftUI macOS app. ScreenCaptureKit supplies pixels; Appl
 
 ## Capture and display ownership
 
-`OverlayManager` and `CaptureSession` serialize selection, capture and recording finalization. Each selection belongs to a concrete display ID. `SelectionOverlay` provides a window per display, activates the selected screen and cancels when the layout changes. `CaptureGeometry` transforms the rectangle into top-left coordinates local to that exact display and rejects invalid/missing targets. Never fall back to another display or to a full-screen image.
+`OverlayManager` and `CaptureSession` serialize selection, capture and recording finalization. Each selection belongs to a concrete display ID. Screenshot selection takes a full snapshot of each eligible display before opening the nonactivating panels. The panels show those snapshots and cancel when the display layout changes. `CaptureGeometry` validates the region in top-left display-local points, and screenshot export crops the original snapshot using the display's pixel scale. Never fall back to another display or to a full-screen image.
 
 `ScreenRecorder` uses the validated region and chosen 1×/2× quality. `RecordingWriter` serializes samples and encoder state on its sample queue and validates finalization before success. Recordings are video-only MOV files. Staged recovery files survive cancelled or failed saves.
 

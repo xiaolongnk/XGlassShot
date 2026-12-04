@@ -50,6 +50,13 @@ class StatusBarManager: NSObject, NSMenuDelegate {
         screenshotItem.target = self
         menu.addItem(screenshotItem)
 
+        for (seconds, title) in [(3, "Capture in 3 Seconds"), (5, "Capture in 5 Seconds")] {
+            let item = NSMenuItem(title: title.localized, action: #selector(captureDelayed(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = seconds
+            menu.addItem(item)
+        }
+
         menu.addItem(NSMenuItem.separator())
 
         // "Recent Captures" submenu — rebuilt each time the menu opens
@@ -149,6 +156,13 @@ class StatusBarManager: NSObject, NSMenuDelegate {
     @objc private func captureScreenshot() {
         Task { @MainActor in
             OverlayManager.shared.showScreenshotOverlay()
+        }
+    }
+
+    @objc private func captureDelayed(_ sender: NSMenuItem) {
+        let delay = sender.tag
+        Task { @MainActor in
+            OverlayManager.shared.showScreenshotOverlay(delaySeconds: delay)
         }
     }
 

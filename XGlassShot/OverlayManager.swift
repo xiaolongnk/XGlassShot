@@ -11,6 +11,7 @@ final class OverlayManager: ObservableObject {
     private var statusItem: NSStatusItem?
     private var selectionOverlay: SelectionOverlay?
     private var recordingInterruption: Error?
+    private var selectionPreparation: Task<Void, Never>?
 
     var isShowingOverlay: Bool {
         if case .selecting = session.phase { return true }
@@ -33,49 +34,87 @@ final class OverlayManager: ObservableObject {
         if selectionOverlay == nil { selectionOverlay = SelectionOverlay() }
     }
     func showSelectionOverlay() { beginSelection(.recording) }
-    func showScreenshotOverlay(on screen: NSScreen? = nil, postAction: CapturePostAction = .none) {
-        beginSelection(.screenshot(postAction), on: screen)
+    func showScreenshotOverlay(on screen: NSScreen? = nil, postAction: CapturePostAction = .none, delaySeconds: Int = 0) {
+        beginSelection(.screenshot(postAction), on: screen, delaySeconds: delaySeconds)
     }
 
-    private func beginSelection(_ intent: CaptureIntent, on screen: NSScreen? = nil) {
+    private func beginSelection(_ intent: CaptureIntent, on screen: NSScreen? = nil, delaySeconds: Int = 0) {
         guard NSApp.modalWindow == nil, session.begin(intent) else { return }
         recordingInterruption = nil
-        Task { @MainActor in
-            guard await PermissionManager.shared.checkLivePermission() else {
+        selectionPreparation = Task { @MainActor in
+            defer { if !Task.isCancelled { selectionPreparation = nil } }
+            do {
+                if delaySeconds > 0 { try await Task.sleep(for: .seconds(delaySeconds)) }
+                let content = await PermissionManager.shared.liveCaptureContent()
+                try Task.checkCancellation()
+                guard let content else {
+                    session.cancelSelection()
+                    showPermissionAlert()
+                    return
+                }
+
+                let layout = NSScreen.screens.map(DisplayLayout.init)
+                let screens = NSScreen.screens.filter {
+                    screen == nil || ($0.displayIdentifier != 0 && $0.displayIdentifier == screen?.displayIdentifier)
+                }
+                guard !screens.isEmpty else { throw CaptureGeometryError.displayUnavailable }
+                var snapshots: [UInt32: CGImage] = [:]
+                if case .screenshot = intent {
+                    snapshots = try await ScreenRecorder.shared.captureDisplaySnapshots(screens: screens, content: content)
+                    try Task.checkCancellation()
+                    guard layout == NSScreen.screens.map(DisplayLayout.init) else {
+                        throw CaptureGeometryError.displayUnavailable
+                    }
+                }
+                showSelection(screens: screens, snapshots: snapshots)
+            } catch {
+                guard !Task.isCancelled else { return }
                 session.cancelSelection()
-                let alert = NSAlert()
-                alert.messageText = "Screen recording permission is required".localized
-                alert.informativeText = "Allow XGlassShot in System Settings, then try capturing again.".localized
-                alert.addButton(withTitle: "Open Settings".localized)
-                alert.addButton(withTitle: "Cancel".localized)
-                NSApp.activate(ignoringOtherApps: true)
-                if alert.runModal() == .alertFirstButtonReturn { PermissionManager.shared.openSystemSettings() }
-                return
+                reportFailure(error)
             }
-            ensureSelectionOverlayReady()
-            guard let overlay = selectionOverlay else { session.cancelSelection(); return }
-            overlay.onConfirm = { [weak self] rect, annotations, screen in
-                await self?.captureConfirmed(rect: rect, annotations: annotations, screen: screen)
-            }
-            overlay.onCancel = { [weak self] in self?.cancelSelection() }
-            overlay.show(on: screen)
         }
     }
 
+    private func showSelection(screens: [NSScreen], snapshots: [UInt32: CGImage]) {
+        ensureSelectionOverlayReady()
+        guard let overlay = selectionOverlay else { session.cancelSelection(); return }
+        overlay.onConfirm = { [weak self] rect, annotations, screen, snapshot in
+            self?.captureConfirmed(rect: rect, annotations: annotations, screen: screen, snapshot: snapshot)
+        }
+        overlay.onCancel = { [weak self] in self?.cancelSelection() }
+        overlay.show(screens: screens, snapshots: snapshots)
+    }
+
     func cancelSelection() {
+        selectionPreparation?.cancel()
+        selectionPreparation = nil
         selectionOverlay?.hide()
         session.cancelSelection()
     }
 
-    private func captureConfirmed(rect: CGRect, annotations: [CGRect], screen: NSScreen) async {
+    private func showPermissionAlert() {
+        let alert = NSAlert()
+        alert.messageText = "Screen recording permission is required".localized
+        alert.informativeText = "Allow XGlassShot in System Settings, then try capturing again.".localized
+        alert.addButton(withTitle: "Open Settings".localized)
+        alert.addButton(withTitle: "Cancel".localized)
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { PermissionManager.shared.openSystemSettings() }
+    }
+
+    private func captureConfirmed(rect: CGRect, annotations: [CGRect], screen: NSScreen, snapshot: CGImage?) {
         guard let intent = session.confirm() else { return }
+        let quality = ShortcutsManager.shared.captureQuality
+        Task { await finishCapture(intent, rect: rect, annotations: annotations, screen: screen, snapshot: snapshot, quality: quality) }
+    }
+
+    private func finishCapture(_ intent: CaptureIntent, rect: CGRect, annotations: [CGRect], screen: NSScreen, snapshot: CGImage?, quality: CaptureQuality) async {
         // Keep the operation locked until capture and saving finish.
         do {
-            try await Task.sleep(nanoseconds: 150_000_000)
-            let quality = ShortcutsManager.shared.captureQuality
             switch intent {
             case .screenshot(let action):
-                let url = try await ScreenRecorder.shared.captureScreenshot(region: rect, annotations: annotations, screen: screen, quality: quality)
+                guard let snapshot else { throw CaptureGeometryError.displayUnavailable }
+                let url = try await ScreenRecorder.shared.saveScreenshot(snapshot: snapshot, region: rect, annotations: annotations, screen: screen, quality: quality)
                 if action != .none {
                     pendingPostAction = CapturePostActionRequest(action: action, url: url)
                     NSWorkspace.shared.open(Bundle.main.bundleURL)
@@ -83,6 +122,7 @@ final class OverlayManager: ObservableObject {
                 }
                 session.finish()
             case .recording:
+                try await Task.sleep(for: .milliseconds(150))
                 try await ScreenRecorder.shared.startRecording(region: rect, screen: screen, quality: quality)
                 session.recordingStarted()
                 showStopButton()
@@ -141,5 +181,17 @@ final class OverlayManager: ObservableObject {
         if alert.runModal() == .alertFirstButtonReturn, let recoveryURL = recoveryFile {
             NSWorkspace.shared.activateFileViewerSelecting([recoveryURL])
         }
+    }
+}
+
+private struct DisplayLayout: Equatable {
+    let id: UInt32
+    let frame: CGRect
+    let scale: CGFloat
+
+    init(_ screen: NSScreen) {
+        id = screen.displayIdentifier
+        frame = screen.frame
+        scale = screen.backingScaleFactor
     }
 }

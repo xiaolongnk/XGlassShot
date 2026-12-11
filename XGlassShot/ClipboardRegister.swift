@@ -2,6 +2,17 @@ import Foundation
 import AppKit
 import Combine
 
+/// Copies a capture's exact POSIX path for use in terminals and other tools.
+enum CapturePathClipboard {
+    @discardableResult
+    static func copyPath(of url: URL, to pasteboard: NSPasteboard = .general) -> Bool {
+        let path = url.path
+        guard !path.isEmpty else { return false }
+        pasteboard.clearContents()
+        return pasteboard.setString(path, forType: .string)
+    }
+}
+
 struct ClipboardEntry: Identifiable {
     let id: UUID
     let capturedAt: Date

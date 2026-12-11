@@ -27,6 +27,8 @@ struct CapturePreviewView: View {
     }
     @State private var copiedImageURL: URL?
     @State private var copyFeedbackTask: Task<Void, Never>?
+    @State private var copiedPathURL: URL?
+    @State private var pathFeedbackTask: Task<Void, Never>?
 
     private var isImage: Bool {
         guard let url = displayedURL else { return false }
@@ -110,38 +112,13 @@ struct CapturePreviewView: View {
                         Text(url.pathExtension.uppercased())
                             .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
                     }
-                    HStack(spacing: 6) {
-                        Button {
-                            if isImage {
-                                copyImage(at: url)
-                            } else { NSWorkspace.shared.open(url) }
-                        } label: {
-                            Label(isImage ? (copiedImageURL == url ? "Copied!".localized : "Copy image".localized) : "Open recording".localized,
-                                  systemImage: isImage ? "doc.on.doc" : "play.fill")
-                        }
-                        .help(isImage ? "Copy image".localized : "Open recording".localized)
-                        .disabled(isImage && previewThumbnail == nil)
-
-                        if isImage {
-                            Button { runOCR() } label: {
-                                Label(isExtracting ? "Extracting…".localized : "Copy Text".localized, systemImage: "text.viewfinder")
-                            }
-                            .disabled(isExtracting)
-                            .help("Copy Text".localized)
-                            .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) { ocrPopoverContent }
-                            Button {
-                                beautifulExport = ExportRequest(url: url)
-                            } label: { Label("Beautify".localized, systemImage: "paintbrush.pointed") }
-                            .help("Beautify".localized)
-                        }
-
-                        Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
-                            Label("reveal_file".localized, systemImage: "folder")
-                        }
-                        .labelStyle(.iconOnly)
-                        .help("reveal_file".localized)
+                    ViewThatFits(in: .horizontal) {
+                        actionBar(url: url, labelStyle: .titleAndIcon)
+                        actionBar(url: url, labelStyle: .titleOnly)
+                        actionBar(url: url, labelStyle: .iconOnly)
                     }
                     .font(.system(size: 11))
+                    .lineLimit(1)
                     .modifier(CaptureActionStyle())
                     .controlSize(.regular)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -165,11 +142,16 @@ struct CapturePreviewView: View {
         .onChange(of: displayedURL) { _, _ in
             copyFeedbackTask?.cancel()
             copiedImageURL = nil
+            pathFeedbackTask?.cancel()
+            copiedPathURL = nil
             showOCRPopover = false
             extractedText = nil
         }
         .onAppear { consumePostAction() }
-        .onDisappear { copyFeedbackTask?.cancel() }
+        .onDisappear {
+            copyFeedbackTask?.cancel()
+            pathFeedbackTask?.cancel()
+        }
     }
 
     private func historyButton(_ direction: CaptureHistory.Direction, title: String, symbol: String) -> some View {
@@ -192,6 +174,59 @@ struct CapturePreviewView: View {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             copiedImageURL = nil
+        }
+    }
+
+    @ViewBuilder
+    private func actionBar(url: URL, labelStyle: some LabelStyle) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                if isImage {
+                    copyImage(at: url)
+                } else { NSWorkspace.shared.open(url) }
+            } label: {
+                Label(isImage ? (copiedImageURL == url ? "Copied!".localized : "Copy image".localized) : "Open recording".localized,
+                      systemImage: isImage ? "doc.on.doc" : "play.fill")
+            }
+            .help(isImage ? "Copy image".localized : "Open recording".localized)
+            .disabled(isImage && previewThumbnail == nil)
+
+            Button { copyPath(at: url) } label: {
+                Label(copiedPathURL == url ? "Copied!".localized : "Copy Path".localized,
+                      systemImage: copiedPathURL == url ? "checkmark" : "link")
+            }
+            .help(copiedPathURL == url ? "Copied!".localized : "Copy Path".localized)
+
+            if isImage {
+                Button { runOCR() } label: {
+                    Label(isExtracting ? "Extracting…".localized : "Copy Text".localized, systemImage: "text.viewfinder")
+                }
+                .disabled(isExtracting)
+                .help("Copy Text".localized)
+                .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) { ocrPopoverContent }
+                Button {
+                    beautifulExport = ExportRequest(url: url)
+                } label: { Label("Beautify".localized, systemImage: "paintbrush.pointed") }
+                .help("Beautify".localized)
+            }
+
+            Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
+                Label("reveal_file".localized, systemImage: "folder")
+            }
+            .labelStyle(.iconOnly)
+            .help("reveal_file".localized)
+        }
+        .labelStyle(labelStyle)
+    }
+
+    private func copyPath(at url: URL) {
+        guard CapturePathClipboard.copyPath(of: url) else { return }
+        pathFeedbackTask?.cancel()
+        copiedPathURL = url
+        pathFeedbackTask = Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            copiedPathURL = nil
         }
     }
 

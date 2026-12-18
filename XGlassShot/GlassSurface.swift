@@ -1,54 +1,37 @@
 import SwiftUI
 import AppKit
 
-/// Calm neutral adaptive surface behind the window chrome. Imported backgrounds
-/// stay as a subtle texture rather than competing with the capture preview.
+/// Luminous theme mesh behind the window chrome. The capture preview floats on
+/// top with its own shadow and never sits inside a nested white card.
 struct GlassSurface: View {
     @ObservedObject private var appearance = AppAppearance.shared
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    private var neutralOpacity: Double {
-        reduceTransparency ? 1 : min(1, max(0.76, 1 - appearance.transparency * 0.28))
+    private var tintOpacity: Double {
+        let base = appearance.theme.winTintBaseAlpha
+        if reduceTransparency { return 0.6 }
+        let factor = 1 + (0.5 - appearance.transparency) * 0.5
+        return min(0.9, max(0.08, base * factor))
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                if reduceTransparency {
-                    Color(nsColor: .windowBackgroundColor)
-                } else {
-                    DesktopMaterial()
-                    if let image = appearance.backgroundImage {
-                        Image(nsImage: image)
-                            .resizable().scaledToFill()
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .blur(radius: 28, opaque: true)
-                            .saturation(0.18)
-                            .opacity(0.10)
-                    }
-                    Color(nsColor: .windowBackgroundColor)
-                        .opacity(neutralOpacity)
-                }
+        let theme = appearance.theme
+        ZStack {
+            if reduceTransparency {
+                theme.pageBackground
+                LuminousMeshView(theme: theme).opacity(0.28)
+            } else {
+                LuminousMeshView(theme: theme)
+                    .id(theme)
+                    .transition(.opacity)
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .clipped()
+            theme.winTintColor.opacity(tintOpacity)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .animation(.easeInOut(duration: 0.3), value: appearance.theme)
     }
-}
-
-private struct DesktopMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .underWindowBackground
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 struct CaptureActionStyle: ViewModifier {

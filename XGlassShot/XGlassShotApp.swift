@@ -34,8 +34,7 @@ struct XGlassShotApp: App {
                     }
                 }
         }
-        .windowStyle(.titleBar)
-        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: CompactWindowSizing.defaultSize.width,
                      height: CompactWindowSizing.defaultSize.height)
         .commands {

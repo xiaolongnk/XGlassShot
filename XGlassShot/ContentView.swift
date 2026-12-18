@@ -6,73 +6,76 @@ struct ContentView: View {
     @ObservedObject private var storage = StorageManager.shared
     @ObservedObject private var appearance = AppAppearance.shared
     @ObservedObject private var settings = SettingsPresentation.shared
+    @ObservedObject private var localization = LocalizationManager.shared
+    @StateObject private var toast = ToastPresenter()
+    @State private var showPreferences = false
 
     var body: some View {
-        CapturePreviewView(storageManager: storage)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(GlassSurface())
-            .background(CompactWindowSizing())
-            .preferredColorScheme(appearance.mode.colorScheme)
-            .navigationTitle("XGlassShot")
-            .toolbar {
-                if #available(macOS 26, *) {
-                    ToolbarSpacer(.flexible)
-                } else {
-                    ToolbarItem { Spacer() }
-                }
-                ToolbarItemGroup(placement: .automatic) {
-                    CaptureControlsRow()
-                    Button { settings.show() } label: {
-                        Label("Settings".localized, systemImage: "gearshape")
-                    }.help("Settings".localized)
-                }
+        let theme = appearance.theme
+        ZStack {
+            GlassSurface()
+            VStack(spacing: 0) {
+                TopBarView(showPreferences: $showPreferences, toast: toast)
+                CapturePreviewView(storageManager: storage, toast: toast, showPreferences: $showPreferences)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .sheet(isPresented: $settings.isPresented) {
-                SettingsDock(storageManager: storage, shortcutsManager: ShortcutsManager.shared)
+            if showPreferences {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) { showPreferences = false }
+                    }
             }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if showPreferences {
+                PreferencesPopover(isPresented: $showPreferences,
+                                   storage: storage,
+                                   shortcuts: ShortcutsManager.shared)
+                    .padding(.trailing, 22)
+                    .padding(.bottom, 66)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
+            }
+        }
+        .overlay(alignment: .top) {
+            if let item = toast.item {
+                ToastBanner(item: item)
+                    .padding(.top, 66)
+                    .transition(.opacity.combined(with: .offset(y: -8)))
+                    .id(item.id)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: toast.item)
+        .animation(.easeOut(duration: 0.16), value: showPreferences)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(WindowRimOverlay(theme: theme))
+        .background(CompactWindowSizing())
+        .ignoresSafeArea()
+        .preferredColorScheme(appearance.preferredColorScheme)
+        .sheet(isPresented: $settings.isPresented) {
+            SettingsDock(storageManager: storage, shortcutsManager: ShortcutsManager.shared)
+        }
     }
 }
 
-struct CaptureControlsRow: View {
-    @ObservedObject private var overlay = OverlayManager.shared
-    @ObservedObject private var shortcuts = ShortcutsManager.shared
-    @ObservedObject private var localization = LocalizationManager.shared
+private struct WindowRimOverlay: View {
+    let theme: GlassTheme
 
     var body: some View {
-        HStack(spacing: 3) {
-            Button { overlay.showScreenshotOverlay() } label: {
-                Label("Screenshot".localized, systemImage: "viewfinder")
-            }
-            .labelStyle(.titleAndIcon)
-            .buttonStyle(.automatic)
-            .foregroundStyle(.primary)
-            .help(AppShortcut.captureScreenshot.hint)
-            Menu {
-                Button("Any display".localized) { overlay.showScreenshotOverlay() }
-                Divider()
-                ForEach(NSScreen.screens, id: \.displayIdentifier) { screen in
-                    Button(screen.localizedName) { overlay.showScreenshotOverlay(on: screen) }
-                }
-            } label: {
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel("Choose a display".localized)
-            .help("Choose a display".localized)
+        ZStack {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(theme.winOuter, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(stops: [
+                        .init(color: theme.winRim, location: 0),
+                        .init(color: theme.winRim.opacity(0.35), location: 0.35),
+                        .init(color: theme.winRim.opacity(0), location: 0.75)
+                    ], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1.5
+                )
         }
-        .disabled(overlay.isBusy)
-
-        Button {
-            if overlay.isRecording { Task { await overlay.stopRecording() } }
-            else { overlay.showSelectionOverlay() }
-        } label: {
-            Label(overlay.isRecording ? "Stop Recording".localized : "Record".localized,
-                  systemImage: overlay.isRecording ? "stop.circle.fill" : "record.circle")
-        }
-        .labelStyle(.titleAndIcon)
-        .tint(overlay.isRecording ? .red : nil)
-        .help(overlay.isRecording ? "Stop Recording".localized : AppShortcut.captureZone.hint)
-        .disabled(overlay.isBusy && !overlay.isRecording)
+        .allowsHitTesting(false)
     }
 }
 

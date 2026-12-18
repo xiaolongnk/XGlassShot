@@ -29,6 +29,17 @@ final class AppAppearance: ObservableObject {
     @Published var mode: Mode {
         didSet { defaults.set(mode.rawValue, forKey: "appearanceMode"); apply() }
     }
+    /// Active luminous Liquid Glass palette, persisted across launches.
+    @Published var theme: GlassTheme {
+        didSet { defaults.set(theme.rawValue, forKey: "glassTheme"); apply() }
+    }
+    var preferredColorScheme: ColorScheme? {
+        switch mode {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return theme == .midnight ? .dark : .light
+        }
+    }
     /// Changes the background tint, never the opacity of text or screenshot pixels.
     @Published var transparency: Double {
         didSet {
@@ -45,6 +56,7 @@ final class AppAppearance: ObservableObject {
             backgroundName = defaults.string(forKey: "backgroundImageName") ?? "Custom image".localized
         }
         mode = Mode(rawValue: defaults.string(forKey: "appearanceMode") ?? "system") ?? .system
+        theme = GlassTheme(rawValue: defaults.string(forKey: "glassTheme") ?? "") ?? .aurora
         let saved = defaults.object(forKey: "glassTransparency") as? Double ?? 0.35
         transparency = min(0.8, max(0, saved.isFinite ? saved : 0.35))
         apply()
@@ -92,7 +104,7 @@ final class AppAppearance: ObservableObject {
     private func apply() {
         let application = NSApplication.shared
         switch mode {
-        case .system: application.appearance = nil
+        case .system: application.appearance = NSAppearance(named: theme.nativeAppearance)
         case .light: application.appearance = NSAppearance(named: .aqua)
         case .dark: application.appearance = NSAppearance(named: .darkAqua)
         }

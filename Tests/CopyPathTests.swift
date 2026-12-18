@@ -30,6 +30,17 @@ final class CopyPathTests: XCTestCase {
         XCTAssertTrue(copied.hasPrefix("/"), "A copy-path result is an absolute POSIX path")
     }
 
+    func testAbbreviatedPathUsesRealHomeOutsideSandboxContainer() {
+        let home = URL(fileURLWithPath: "/Users/rex", isDirectory: true)
+        let file = URL(fileURLWithPath: "/Users/rex/Pictures/kaoshi_20261218-172225-524-AC1EBC08.png")
+        XCTAssertEqual(CapturePathClipboard.abbreviatedPath(of: file, home: home),
+                       "~/Pictures/kaoshi_20261218-172225-524-AC1EBC08.png")
+        XCTAssertEqual(CapturePathClipboard.abbreviatedPath(of: URL(fileURLWithPath: "/tmp/shot.png"), home: home),
+                       "/tmp/shot.png")
+        XCTAssertEqual(CapturePathClipboard.abbreviatedPath(of: home, home: home), "~")
+        XCTAssertTrue(CapturePathClipboard.userHomeDirectory().path.hasPrefix("/"))
+    }
+
     func testCopyPathExistsInEveryLocale() throws {
         let data = try Data(contentsOf: sourceDirectory.appendingPathComponent("Localizable.json"))
         let translations = try JSONDecoder().decode([String: [String: String]].self, from: data)

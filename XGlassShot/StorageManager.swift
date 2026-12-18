@@ -408,6 +408,19 @@ final class StorageManager: ObservableObject {
 
     // MARK: - Recent Capture
 
+    /// Clears the persisted recent-capture pointer after that capture is moved to Trash.
+    func forgetLastCapture(matching url: URL) {
+        guard let current = lastCaptureURL,
+              CaptureHistory.normalizedURL(current) == CaptureHistory.normalizedURL(url) else { return }
+        lastCaptureAccess?.stopAccessingSecurityScopedResource()
+        lastCaptureAccess = nil
+        lastCaptureURL = nil
+        lastCaptureThumbnail = nil
+        isLoadingThumbnail = false
+        lastCaptureURLString = ""
+        UserDefaults.standard.removeObject(forKey: "lastCaptureBookmark")
+    }
+
     private func updateLastCapture(url: URL) {
         lastCaptureAccess?.stopAccessingSecurityScopedResource()
         lastCaptureAccess = nil

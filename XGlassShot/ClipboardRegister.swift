@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import Darwin
 
 /// Copies a capture's exact POSIX path for use in terminals and other tools.
 enum CapturePathClipboard {
@@ -10,6 +11,25 @@ enum CapturePathClipboard {
         guard !path.isEmpty else { return false }
         pasteboard.clearContents()
         return pasteboard.setString(path, forType: .string)
+    }
+
+    /// The user's real home folder even inside the App Sandbox, where
+    /// `FileManager.homeDirectoryForCurrentUser` points at the container.
+    static func userHomeDirectory() -> URL {
+        if let entry = getpwuid(getuid()), let directory = entry.pointee.pw_dir {
+            return URL(fileURLWithPath: String(cString: directory), isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    /// Shortens the user's home folder to `~` for compact toast copy.
+    static func abbreviatedPath(of url: URL, home: URL? = nil) -> String {
+        let path = url.path
+        let homePath = (home ?? userHomeDirectory()).path
+        if homePath == "/" { return path }
+        if path == homePath { return "~" }
+        if path.hasPrefix(homePath + "/") { return "~" + String(path.dropFirst(homePath.count)) }
+        return path
     }
 }
 
@@ -29,12 +49,14 @@ final class ClipboardRegisterManager: ObservableObject {
     @Published private(set) var previewURL: URL?
     @Published private(set) var previewThumbnail: NSImage?
     @Published private(set) var isLoadingPreview = false
+    @Published private(set) var historyThumbnails: [URL: NSImage] = [:]
     private let defaults: UserDefaults
     private var copiedText: [UUID: String] = [:]
     private var previewAccess: URL?
     private var previewGeneration = UUID()
     private var scanGeneration = UUID()
     private var latestCaptureURL: URL?
+    private var thumbnailRequests: Set<URL> = []
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -103,38 +125,110 @@ final class ClipboardRegisterManager: ObservableObject {
             return true
         }
         while let entry = history.neighbor(of: currentURL, direction: direction) {
-            let url = resolvedURL(for: entry)
-            let accessed = url.startAccessingSecurityScopedResource()
-            guard FileManager.default.isReadableFile(atPath: url.path) else {
-                if accessed { url.stopAccessingSecurityScopedResource() }
-                history.remove(entry.url)
-                persist()
-                continue
-            }
-            previewAccess?.stopAccessingSecurityScopedResource()
-            previewAccess = accessed ? url : nil
-            if CaptureHistory.normalizedURL(url) != entry.url {
-                var moved = entry
-                moved.url = url
-                moved.bookmark = bookmark(for: url) ?? entry.bookmark
-                history.remove(entry.url)
-                history.merge([moved])
-                persist()
-            }
-            previewURL = url
-            previewThumbnail = nil
-            isLoadingPreview = true
-            let generation = UUID()
-            previewGeneration = generation
-            Task {
-                let image = await Task.detached(priority: .userInitiated) { CaptureThumbnail.image(at: url) }.value
-                guard previewGeneration == generation else { return }
-                previewThumbnail = image.map { NSImage(cgImage: $0, size: .zero) }
-                isLoadingPreview = false
-            }
-            return true
+            if loadPreview(entry) { return true }
         }
         return false
+    }
+
+    /// Jumps directly to a history entry (filmstrip thumbnail click).
+    @discardableResult
+    func preview(_ url: URL) -> Bool {
+        let normalized = CaptureHistory.normalizedURL(url)
+        if let latestCaptureURL, !CaptureHistory.isImage(latestCaptureURL),
+           CaptureHistory.normalizedURL(latestCaptureURL) == normalized {
+            showLatest(url: latestCaptureURL)
+            return true
+        }
+        guard let entry = history.entries.first(where: { $0.url == normalized }) else { return false }
+        return loadPreview(entry)
+    }
+
+    private func loadPreview(_ entry: CaptureHistoryEntry) -> Bool {
+        let url = resolvedURL(for: entry)
+        let accessed = url.startAccessingSecurityScopedResource()
+        guard FileManager.default.isReadableFile(atPath: url.path) else {
+            if accessed { url.stopAccessingSecurityScopedResource() }
+            history.remove(entry.url)
+            persist()
+            return false
+        }
+        previewAccess?.stopAccessingSecurityScopedResource()
+        previewAccess = accessed ? url : nil
+        if CaptureHistory.normalizedURL(url) != entry.url {
+            var moved = entry
+            moved.url = url
+            moved.bookmark = bookmark(for: url) ?? entry.bookmark
+            history.remove(entry.url)
+            history.merge([moved])
+            persist()
+        }
+        previewURL = url
+        previewThumbnail = nil
+        isLoadingPreview = true
+        let generation = UUID()
+        previewGeneration = generation
+        Task {
+            let image = await Task.detached(priority: .userInitiated) { CaptureThumbnail.image(at: url) }.value
+            guard previewGeneration == generation else { return }
+            previewThumbnail = image.map { NSImage(cgImage: $0, size: .zero) }
+            isLoadingPreview = false
+        }
+        return true
+    }
+
+    /// Cached 38×24 filmstrip thumbnail for a history entry.
+    func historyThumbnail(for url: URL) -> NSImage? {
+        historyThumbnails[CaptureHistory.normalizedURL(url)]
+    }
+
+    func requestHistoryThumbnail(for url: URL) {
+        let key = CaptureHistory.normalizedURL(url)
+        guard historyThumbnails[key] == nil, !thumbnailRequests.contains(key) else { return }
+        guard let entry = history.entries.first(where: { $0.url == key }) else { return }
+        thumbnailRequests.insert(key)
+        let resolved = resolvedURL(for: entry)
+        Task {
+            let image = await Task.detached(priority: .utility) { () -> CGImage? in
+                let accessed = resolved.startAccessingSecurityScopedResource()
+                defer { if accessed { resolved.stopAccessingSecurityScopedResource() } }
+                return CaptureThumbnail.image(at: resolved, maxPixelSize: 140)
+            }.value
+            thumbnailRequests.remove(key)
+            guard let image else { return }
+            historyThumbnails[key] = NSImage(cgImage: image, size: .zero)
+        }
+    }
+
+    /// Moves a capture to the macOS Trash and forgets it once the file operation succeeds.
+    @discardableResult
+    func trash(url: URL) throws -> Bool {
+        let normalized = CaptureHistory.normalizedURL(url)
+        let entry = history.entries.first { $0.url == normalized }
+        let resolved = entry.map(resolvedURL(for:)) ?? url
+        let accessed = resolved.startAccessingSecurityScopedResource()
+        defer { if accessed { resolved.stopAccessingSecurityScopedResource() } }
+        try FileManager.default.trashItem(at: resolved, resultingItemURL: nil)
+        remove(url: entry?.url ?? url)
+        return true
+    }
+
+    func remove(url: URL) {
+        let normalized = CaptureHistory.normalizedURL(url)
+        if let entry = history.entries.first(where: { $0.url == normalized }) {
+            copiedText.removeValue(forKey: entry.id)
+        }
+        history.remove(url)
+        historyThumbnails.removeValue(forKey: normalized)
+        thumbnailRequests.remove(normalized)
+        persist()
+        if let previewURL, CaptureHistory.normalizedURL(previewURL) == normalized {
+            previewGeneration = UUID()
+            previewAccess?.stopAccessingSecurityScopedResource()
+            previewAccess = nil
+            self.previewURL = nil
+            previewThumbnail = nil
+            isLoadingPreview = false
+        }
     }
 
     func canBrowse(_ direction: CaptureHistory.Direction, from url: URL?) -> Bool {

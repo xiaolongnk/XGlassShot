@@ -53,7 +53,7 @@ struct SettingsDock: View {
         .padding(16)
         .frame(width: 460, height: 380)
         .background(GlassSurface())
-        .preferredColorScheme(appearance.mode.colorScheme)
+        .preferredColorScheme(appearance.preferredColorScheme)
         .onChange(of: presentation.savingFocusRequest) { _, _ in
             isPrefixFocused = false
             focusPrefix()
@@ -86,43 +86,15 @@ struct SettingsDock: View {
 
     private var appearanceSettings: some View {
         Group {
+            SettingsRow("Theme".localized) {
+                GlassThemeSwatchPicker()
+            }
+            Divider()
             SettingsRow("Appearance".localized) {
                 Picker("Appearance".localized, selection: $appearance.mode) {
                     ForEach(AppAppearance.Mode.allCases) { mode in Text(mode.title).tag(mode) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-            }
-            Divider()
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7).fill(.primary.opacity(0.04))
-                    if let image = appearance.backgroundImage {
-                        Image(nsImage: image).resizable().scaledToFill()
-                    } else {
-                        Image(systemName: "photo").font(.system(size: 22)).foregroundStyle(.secondary)
-                    }
-                }
-                .frame(width: 66, height: 50).clipShape(.rect(cornerRadius: 7))
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Background image".localized).fontWeight(.medium)
-                    Text(appearance.backgroundName ?? "Desktop glass".localized)
-                        .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                }
-                Spacer(minLength: 0)
-                if appearance.isImportingBackground { ProgressView().controlSize(.small) }
-                Menu {
-                    Button("Choose…".localized) { Task { await appearance.chooseBackground() } }
-                    if appearance.backgroundImage != nil {
-                        Button("Remove image".localized) { appearance.removeBackground() }
-                    }
-                } label: { Text("Change…".localized).foregroundStyle(.primary) }
-                .fixedSize().disabled(appearance.isImportingBackground)
-                .accessibilityLabel("Change background image".localized)
-            }
-            .font(.system(size: 12)).padding(.vertical, 12)
-            if let error = appearance.backgroundError {
-                Text(error).font(.system(size: 10)).foregroundStyle(.red).padding(.bottom, 8)
             }
             Divider()
             SettingsRow("Transparency".localized) {
@@ -139,7 +111,7 @@ struct SettingsDock: View {
                 Text("Reduce Transparency is enabled in macOS.".localized)
                     .font(.system(size: 10)).foregroundStyle(.secondary).padding(.bottom, 8)
             } else {
-                Text("A local copy is kept. Transparency affects only the background.".localized)
+                Text("Only the glass background changes; captures stay clear.".localized)
                     .font(.system(size: 10)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
             }

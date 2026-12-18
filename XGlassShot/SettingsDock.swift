@@ -13,17 +13,13 @@ struct SettingsDock: View {
     @State private var isChoosingDirectory = false
 
     var body: some View {
+        let theme = appearance.theme
         VStack(spacing: 12) {
-            Text("Settings".localized).font(.system(size: 14, weight: .semibold))
-            Picker("Settings".localized, selection: $presentation.tab) {
-                Text("General".localized).tag(SettingsPresentation.Tab.general)
-                Text("Appearance".localized).tag(SettingsPresentation.Tab.appearance)
-                Text("Capture".localized).tag(SettingsPresentation.Tab.capture)
-                Text("Saving".localized).tag(SettingsPresentation.Tab.saving)
-                Text("Shortcuts".localized).tag(SettingsPresentation.Tab.shortcuts)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            Text("Settings".localized)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(theme.textPrimary)
+
+            tabBar(theme: theme)
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -38,9 +34,18 @@ struct SettingsDock: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .padding(.horizontal, 12)
             }
+            .scrollContentBackground(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.regularMaterial, in: .rect(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.06)))
+            .background(
+                GlassSurfaceBackground(
+                    shape: RoundedRectangle(cornerRadius: 14, style: .continuous),
+                    fill: cardFill(theme: theme),
+                    border: theme.glassBorder,
+                    specularTop: theme.glassSpecularTop,
+                    specularBottom: theme.glassSpecularBottom
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             HStack {
                 Text("Settings save automatically".localized).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -59,6 +64,85 @@ struct SettingsDock: View {
             focusPrefix()
         }
         .onExitCommand { dismiss() }
+    }
+
+    private func tabBar(theme: GlassTheme) -> some View {
+        HStack(spacing: 2) {
+            ForEach(SettingsPresentation.Tab.allCases, id: \.self) { tab in
+                let selected = presentation.tab == tab
+                Button {
+                    presentation.tab = tab
+                } label: {
+                    Text(tabTitle(tab).localized)
+                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.white : theme.textPrimary.opacity(0.82))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color.accentColor)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [Color.white.opacity(0.24), Color.clear],
+                                                    startPoint: .top, endPoint: .bottom
+                                                )
+                                            )
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(
+                                                Color.white.opacity(theme == .midnight ? 0.30 : 0.45),
+                                                lineWidth: 1
+                                            )
+                                    )
+                                    .shadow(
+                                        color: Color.black.opacity(theme == .midnight ? 0.25 : 0.12),
+                                        radius: 3, y: 1.5
+                                    )
+                            }
+                        }
+                }
+                .buttonStyle(GlassPressButtonStyle())
+                .focusEffectDisabled()
+                .accessibilityLabel(tabTitle(tab).localized)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(
+            GlassSurfaceBackground(
+                shape: RoundedRectangle(cornerRadius: 12, style: .continuous),
+                fill: cardFill(theme: theme),
+                border: theme.glassBorder,
+                specularTop: theme.glassSpecularTop,
+                specularBottom: theme.glassSpecularBottom
+            )
+        )
+    }
+
+    private func cardFill(theme: GlassTheme) -> Color {
+        if reduceTransparency {
+            return theme == .midnight ? Color(hex: "141826").opacity(0.94) : Color.white.opacity(0.88)
+        }
+        // Same bright translucent white glass on Aurora/Ocean and dark glass on
+        // Midnight as the main window chrome and Preferences popover; avoids the
+        // muddy grey/beige tint that .regularMaterial introduced over the mesh.
+        return theme.glassDock
+    }
+
+    private func tabTitle(_ tab: SettingsPresentation.Tab) -> String {
+        switch tab {
+        case .general: return "General"
+        case .appearance: return "Appearance"
+        case .capture: return "Capture"
+        case .saving: return "Saving"
+        case .shortcuts: return "Shortcuts"
+        }
     }
 
     private var generalSettings: some View {

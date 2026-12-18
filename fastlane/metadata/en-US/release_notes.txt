@@ -1,1 +1,1 @@
-Customize screenshot, recording, quality and filename-prefix shortcuts in Settings. New combinations apply immediately and persist across restarts. Includes conflict warnings, clear-to-disable and Restore defaults, alongside recent screenshot history and one-click original-image copy.
+Copy the exact file path of a captured screenshot in one click from the capture preview. Also includes customizable shortcuts, recent screenshot history and one-click original-image copy.

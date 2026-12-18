@@ -276,7 +276,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 23;
+				CURRENT_PROJECT_VERSION = 24;
 				GLASSCAP_SOURCE_REVISION = unknown;
 				DEVELOPMENT_TEAM = UU76YYR83R;
 				ENABLE_APP_SANDBOX = YES;
@@ -304,7 +304,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.xiaolongou.glasscap;
 				PRODUCT_NAME = XGlassShot;
 				REGISTER_APP_GROUPS = YES;
@@ -326,7 +326,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 23;
+				CURRENT_PROJECT_VERSION = 24;
 				GLASSCAP_SOURCE_REVISION = unknown;
 				DEVELOPMENT_TEAM = UU76YYR83R;
 				ENABLE_APP_SANDBOX = YES;
@@ -354,7 +354,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.xiaolongou.glasscap;
 				PRODUCT_NAME = XGlassShot;
 				REGISTER_APP_GROUPS = YES;

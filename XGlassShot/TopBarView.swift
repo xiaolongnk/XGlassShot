@@ -102,24 +102,19 @@ struct TopBarView: View {
 
 private struct TopBarBackground: View {
     let theme: GlassTheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        ZStack {
-            if !reduceTransparency {
-                Rectangle().fill(.ultraThinMaterial)
-            }
-            theme.glass
-            VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [theme.glassSpecularTop, theme.glassSpecularTop.opacity(0)],
-                    startPoint: .top, endPoint: .bottom
-                )
-                .frame(height: 1.5)
-                Spacer(minLength: 0)
-                theme.glassBorder.frame(height: 1)
-            }
-        }
+        // Ultra-sheer wash (<=8%) with no opaque backing or divider so the
+        // full-bleed luminous theme mesh flows uninterrupted to y=0.
+        LinearGradient(
+            colors: [
+                Color.white.opacity(theme == .midnight ? 0.05 : 0.08),
+                Color.white.opacity(theme == .midnight ? 0.015 : 0.02)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .allowsHitTesting(false)
     }
 }
 

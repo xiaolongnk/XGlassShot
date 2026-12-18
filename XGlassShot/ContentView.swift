@@ -55,6 +55,24 @@ struct ContentView: View {
         .sheet(isPresented: $settings.isPresented) {
             SettingsDock(storageManager: storage, shortcutsManager: ShortcutsManager.shared)
         }
+        .onAppear {
+            PlaybackControlsGuard.shared.update(
+                settingsPresented: settings.isPresented,
+                preferencesPresented: showPreferences
+            )
+        }
+        .onChange(of: settings.isPresented) { _, presented in
+            PlaybackControlsGuard.shared.update(
+                settingsPresented: presented,
+                preferencesPresented: showPreferences
+            )
+        }
+        .onChange(of: showPreferences) { _, presented in
+            PlaybackControlsGuard.shared.update(
+                settingsPresented: settings.isPresented,
+                preferencesPresented: presented
+            )
+        }
     }
 }
 

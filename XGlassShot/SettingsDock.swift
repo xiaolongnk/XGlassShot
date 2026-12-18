@@ -77,7 +77,7 @@ struct SettingsDock: View {
             }
             Divider()
             SettingsRow("XGlassShot") {
-                Text("1.0 (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") + ")")
+                Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") + ")")
                     .foregroundStyle(.secondary)
                     .help(Bundle.main.infoDictionary?["GlassCapSourceRevision"] as? String ?? "")
             }

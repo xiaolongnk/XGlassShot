@@ -1,27 +1,34 @@
 import SwiftUI
 import AppKit
 
-/// Wallpaper is behind a frosted tint; content never inherits background opacity.
+/// Calm neutral adaptive surface behind the window chrome. Imported backgrounds
+/// stay as a subtle texture rather than competing with the capture preview.
 struct GlassSurface: View {
     @ObservedObject private var appearance = AppAppearance.shared
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var neutralOpacity: Double {
+        reduceTransparency ? 1 : min(1, max(0.76, 1 - appearance.transparency * 0.28))
+    }
+
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                if !reduceTransparency {
+                if reduceTransparency {
+                    Color(nsColor: .windowBackgroundColor)
+                } else {
+                    DesktopMaterial()
                     if let image = appearance.backgroundImage {
                         Image(nsImage: image)
                             .resizable().scaledToFill()
                             .frame(width: geometry.size.width, height: geometry.size.height)
-                            .blur(radius: 8, opaque: true)
-                    } else { DesktopMaterial() }
-                }
-                (scheme == .dark ? Color(red: 0.08, green: 0.09, blue: 0.12) : Color(red: 0.97, green: 0.98, blue: 1))
-                    .opacity(reduceTransparency ? 1 : 1 - appearance.transparency)
-                if !reduceTransparency {
-                    LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.06 : 0.22), .clear, .black.opacity(0.04)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .blur(radius: 28, opaque: true)
+                            .saturation(0.18)
+                            .opacity(0.10)
+                    }
+                    Color(nsColor: .windowBackgroundColor)
+                        .opacity(neutralOpacity)
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -36,7 +43,7 @@ struct GlassSurface: View {
 private struct DesktopMaterial: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = .hudWindow
+        view.material = .underWindowBackground
         view.blendingMode = .behindWindow
         view.state = .followsWindowActiveState
         return view

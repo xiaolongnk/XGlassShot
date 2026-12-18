@@ -7,6 +7,9 @@ struct CapturePreviewView: View {
     @ObservedObject private var overlayManager = OverlayManager.shared
     @ObservedObject private var localization = LocalizationManager.shared
     @ObservedObject private var historyManager = ClipboardRegisterManager.shared
+    @ObservedObject private var shortcuts = ShortcutsManager.shared
+    @ObservedObject private var settings = SettingsPresentation.shared
+    @Environment(\.colorScheme) private var colorScheme
 
     // Action states
     @State private var isExtracting = false
@@ -35,98 +38,15 @@ struct CapturePreviewView: View {
         return ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased())
     }
 
+    private var prefixDisplayName: String {
+        let sanitized = CaptureFileStore.sanitizedPrefix(shortcuts.currentPrefix)
+        return sanitized.isEmpty ? "Prefix".localized : sanitized
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Color.clear
-                if let image = previewThumbnail {
-                    GeometryReader { geometry in
-                        Image(nsImage: image)
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFit()
-                            .frame(width: max(0, geometry.size.width - (historyManager.history.entries.isEmpty ? 28 : 100)), height: max(0, geometry.size.height - 28))
-                            .clipShape(.rect(cornerRadius: 6))
-                            .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
-                            .padding(.horizontal, historyManager.history.entries.isEmpty ? 14 : 50)
-                            .padding(.vertical, 14)
-                    }
-                    .accessibilityLabel("Capture preview".localized)
-                } else if isLoadingPreview {
-                    ProgressView().controlSize(.small)
-                } else {
-                    VStack(spacing: 12) {
-                        Image(systemName: displayedURL == nil ? "viewfinder" : "photo")
-                            .font(.system(size: 36, weight: .ultraLight))
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        VStack(spacing: 5) {
-                            Text(displayedURL == nil ? "Your next great capture".localized : "Preview unavailable".localized)
-                                .font(.system(size: 15, weight: .medium))
-                            Text("Choose an area on any display".localized)
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
-                        }
-                        Text("⌘ ⇧ 2")
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 5))
-                    }
-                    .padding(20)
-                    .background(.regularMaterial, in: .rect(cornerRadius: 16))
-                }
-            }
-            .overlay {
-                if !historyManager.history.entries.isEmpty {
-                    HStack {
-                        historyButton(.older, title: "Previous image".localized, symbol: "chevron.left")
-                        Spacer()
-                        historyButton(.newer, title: "Next image".localized, symbol: "chevron.right")
-                    }
-                    .padding(.horizontal, 12)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-
-            if let url = displayedURL {
-                Divider()
-                VStack(spacing: 10) {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(isImage ? "Screenshot".localized : "Screen recording".localized)
-                                .font(.system(size: 12, weight: .medium))
-                            Text(url.lastPathComponent)
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1).truncationMode(.middle)
-                                .help(url.path)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if let position = historyManager.history.position(of: displayedURL) {
-                            Text("\(position + 1) / \(historyManager.history.entries.count)")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                .accessibilityLabel("Capture history".localized)
-                                .accessibilityValue("\(position + 1) / \(historyManager.history.entries.count)")
-                        }
-                        Text(url.pathExtension.uppercased())
-                            .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-                    }
-                    ViewThatFits(in: .horizontal) {
-                        actionBar(url: url, labelStyle: .titleAndIcon)
-                        actionBar(url: url, labelStyle: .titleOnly)
-                        actionBar(url: url, labelStyle: .iconOnly)
-                    }
-                    .font(.system(size: 11))
-                    .lineLimit(1)
-                    .modifier(CaptureActionStyle())
-                    .controlSize(.regular)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(.regularMaterial)
-            }
+            previewArea
+            dock
         }
         .sheet(item: $beautifulExport) { request in
             if let image = NSImage(contentsOf: request.url) {
@@ -154,16 +74,239 @@ struct CapturePreviewView: View {
         }
     }
 
-    private func historyButton(_ direction: CaptureHistory.Direction, title: String, symbol: String) -> some View {
-        Button { historyManager.browse(direction, from: displayedURL) } label: {
-            Label(title, systemImage: symbol).labelStyle(.iconOnly)
-                .frame(width: 28, height: 30)
+    // MARK: - Preview
+
+    private var previewArea: some View {
+        ZStack {
+            Color.clear
+            if let image = previewThumbnail {
+                GeometryReader { geometry in
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: max(0, geometry.size.width - (historyManager.history.entries.isEmpty ? 36 : 104)),
+                               height: max(0, geometry.size.height - 36))
+                        .clipShape(.rect(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                        )
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.20), radius: 18, x: 0, y: 8)
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.22 : 0.10), radius: 3, x: 0, y: 1)
+                        .padding(.horizontal, historyManager.history.entries.isEmpty ? 18 : 52)
+                        .padding(.vertical, 18)
+                }
+                .accessibilityLabel("Capture preview".localized)
+            } else if isLoadingPreview {
+                ProgressView().controlSize(.small)
+            } else {
+                emptyState
+            }
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
-        .disabled(!historyManager.canBrowse(direction, from: displayedURL))
-        .help(title)
+        .overlay {
+            if !historyManager.history.entries.isEmpty {
+                HStack {
+                    GlassCircleButton(title: "Previous image".localized, symbol: "chevron.left") {
+                        historyManager.browse(.older, from: displayedURL)
+                    }
+                    .disabled(!historyManager.canBrowse(.older, from: displayedURL))
+                    Spacer()
+                    GlassCircleButton(title: "Next image".localized, symbol: "chevron.right") {
+                        historyManager.browse(.newer, from: displayedURL)
+                    }
+                    .disabled(!historyManager.canBrowse(.newer, from: displayedURL))
+                }
+                .padding(.horizontal, 10)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: displayedURL == nil ? "viewfinder" : "photo")
+                .font(.system(size: 36, weight: .ultraLight))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(spacing: 5) {
+                Text(displayedURL == nil ? "Your next great capture".localized : "Preview unavailable".localized)
+                    .font(.system(size: 15, weight: .medium))
+                Text("Choose an area on any display".localized)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            Text("⌘ ⇧ 2")
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 5))
+        }
+        .padding(.horizontal, 24).padding(.vertical, 20)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.8))
+        .padding(20)
+    }
+
+    // MARK: - Unified Dock
+
+    private var dock: some View {
+        VStack(spacing: 9) {
+            if let url = displayedURL {
+                ViewThatFits(in: .horizontal) {
+                    actionBar(url: url, labelStyle: .titleAndIcon, horizontalPadding: 12)
+                    actionBar(url: url, labelStyle: .titleOnly, horizontalPadding: 10)
+                    actionBar(url: url, labelStyle: .iconOnly, horizontalPadding: 9)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                metadataBar(url: url)
+            } else {
+                metadataBar(url: nil)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .glassDock()
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+    }
+
+    @ViewBuilder
+    private func metadataBar(url: URL?) -> some View {
+        HStack(spacing: 6) {
+            if let url {
+                Text(url.lastPathComponent)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary.opacity(0.84))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(url.path)
+                if let position = historyManager.history.position(of: url) {
+                    Text("\(position + 1)/\(historyManager.history.entries.count)")
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .accessibilityLabel("Capture history".localized)
+                        .accessibilityValue("\(position + 1) / \(historyManager.history.entries.count)")
+                }
+                Text(url.pathExtension.uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                Rectangle()
+                    .fill(.primary.opacity(0.12))
+                    .frame(width: 1, height: 11)
+            } else {
+                Text("Ready to capture".localized)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            DockMetadataButton(help: storageManager.defaultSaveDirectory.path, action: {
+                Task { await storageManager.selectSaveDirectory() }
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: "folder").frame(width: 14)
+                    Text(storageManager.defaultSaveDirectory.lastPathComponent)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                .frame(width: 74, alignment: .leading)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+
+            DockMetadataButton(help: "Filename prefix".localized, action: {
+                shortcuts.showSaveDestinationEditor()
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: "tag").frame(width: 14)
+                    Text(prefixDisplayName)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                .frame(width: 68, alignment: .leading)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+
+            DockMetadataButton(help: "Keyboard shortcuts".localized + " (⌘/)", action: {
+                settings.show(.shortcuts)
+            }) {
+                Image(systemName: "keyboard")
+                    .font(.system(size: 11, weight: .medium))
+                    .frame(width: 18, height: 16)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityLabel("Keyboard shortcuts".localized)
+            .foregroundStyle(.secondary)
+
+            Picker("Image quality".localized, selection: $shortcuts.captureQuality) {
+                ForEach(CaptureQuality.allCases, id: \.self) { quality in
+                    Text(quality.title).tag(quality)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
+            .font(.system(size: 11))
+            .help(AppShortcut.toggleQuality.hint)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func actionBar(url: URL, labelStyle: some LabelStyle, horizontalPadding: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            GlassPillButton(prominent: true, horizontalPadding: horizontalPadding, action: {
+                if isImage {
+                    copyImage(at: url)
+                } else { NSWorkspace.shared.open(url) }
+            }) {
+                Label(isImage ? (copiedImageURL == url ? "Copied!".localized : "Copy image".localized) : "Open recording".localized,
+                      systemImage: isImage ? (copiedImageURL == url ? "checkmark" : "doc.on.doc") : "play.fill")
+                    .labelStyle(labelStyle)
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .help(isImage ? "Copy image".localized : "Open recording".localized)
+            .disabled(isImage && previewThumbnail == nil)
+
+            GlassPillButton(horizontalPadding: horizontalPadding, action: { copyPath(at: url) }) {
+                Label(copiedPathURL == url ? "Copied!".localized : "Copy Path".localized,
+                      systemImage: copiedPathURL == url ? "checkmark" : "link")
+                    .labelStyle(labelStyle)
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .help(copiedPathURL == url ? "Copied!".localized : "Copy Path".localized)
+
+            if isImage {
+                GlassPillButton(horizontalPadding: horizontalPadding, action: { runOCR() }) {
+                    Label(isExtracting ? "Extracting…".localized : "Copy Text".localized, systemImage: "text.viewfinder")
+                        .labelStyle(labelStyle)
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .disabled(isExtracting)
+                .help("Copy Text".localized)
+                .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) { ocrPopoverContent }
+
+                GlassPillButton(horizontalPadding: horizontalPadding, action: { beautifulExport = ExportRequest(url: url) }) {
+                    Label("Beautify".localized, systemImage: "paintbrush.pointed")
+                        .labelStyle(labelStyle)
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .help("Beautify".localized)
+            }
+
+            GlassPillButton(horizontalPadding: horizontalPadding, action: { NSWorkspace.shared.activateFileViewerSelecting([url]) }) {
+                Label("reveal_file".localized, systemImage: "folder")
+                    .labelStyle(labelStyle)
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .help("reveal_file".localized)
+        }
     }
 
     private func copyImage(at url: URL) {
@@ -175,48 +318,6 @@ struct CapturePreviewView: View {
             guard !Task.isCancelled else { return }
             copiedImageURL = nil
         }
-    }
-
-    @ViewBuilder
-    private func actionBar(url: URL, labelStyle: some LabelStyle) -> some View {
-        HStack(spacing: 6) {
-            Button {
-                if isImage {
-                    copyImage(at: url)
-                } else { NSWorkspace.shared.open(url) }
-            } label: {
-                Label(isImage ? (copiedImageURL == url ? "Copied!".localized : "Copy image".localized) : "Open recording".localized,
-                      systemImage: isImage ? "doc.on.doc" : "play.fill")
-            }
-            .help(isImage ? "Copy image".localized : "Open recording".localized)
-            .disabled(isImage && previewThumbnail == nil)
-
-            Button { copyPath(at: url) } label: {
-                Label(copiedPathURL == url ? "Copied!".localized : "Copy Path".localized,
-                      systemImage: copiedPathURL == url ? "checkmark" : "link")
-            }
-            .help(copiedPathURL == url ? "Copied!".localized : "Copy Path".localized)
-
-            if isImage {
-                Button { runOCR() } label: {
-                    Label(isExtracting ? "Extracting…".localized : "Copy Text".localized, systemImage: "text.viewfinder")
-                }
-                .disabled(isExtracting)
-                .help("Copy Text".localized)
-                .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) { ocrPopoverContent }
-                Button {
-                    beautifulExport = ExportRequest(url: url)
-                } label: { Label("Beautify".localized, systemImage: "paintbrush.pointed") }
-                .help("Beautify".localized)
-            }
-
-            Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
-                Label("reveal_file".localized, systemImage: "folder")
-            }
-            .labelStyle(.iconOnly)
-            .help("reveal_file".localized)
-        }
-        .labelStyle(labelStyle)
     }
 
     private func copyPath(at url: URL) {

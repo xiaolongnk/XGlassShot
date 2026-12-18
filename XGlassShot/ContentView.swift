@@ -4,70 +4,32 @@ import KeyboardShortcuts
 
 struct ContentView: View {
     @ObservedObject private var storage = StorageManager.shared
-    @ObservedObject private var shortcuts = ShortcutsManager.shared
-    @ObservedObject private var localization = LocalizationManager.shared
     @ObservedObject private var appearance = AppAppearance.shared
     @ObservedObject private var settings = SettingsPresentation.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            CapturePreviewView(storageManager: storage)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .layoutPriority(1)
-            Divider().opacity(0.5)
-            HStack(spacing: 12) {
-                Button { Task { await storage.selectSaveDirectory() } } label: {
-                    Label(storage.defaultSaveDirectory.lastPathComponent, systemImage: "folder")
-                        .lineLimit(1).truncationMode(.middle)
+        CapturePreviewView(storageManager: storage)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(GlassSurface())
+            .background(CompactWindowSizing())
+            .preferredColorScheme(appearance.mode.colorScheme)
+            .navigationTitle("XGlassShot")
+            .toolbar {
+                if #available(macOS 26, *) {
+                    ToolbarSpacer(.flexible)
+                } else {
+                    ToolbarItem { Spacer() }
                 }
-                .help(storage.defaultSaveDirectory.path)
-                Button { shortcuts.showSaveDestinationEditor() } label: {
-                    Label(CaptureFileStore.sanitizedPrefix(shortcuts.currentPrefix).isEmpty ? "Prefix".localized : CaptureFileStore.sanitizedPrefix(shortcuts.currentPrefix), systemImage: "tag")
-                        .lineLimit(1).truncationMode(.middle)
+                ToolbarItemGroup(placement: .automatic) {
+                    CaptureControlsRow()
+                    Button { settings.show() } label: {
+                        Label("Settings".localized, systemImage: "gearshape")
+                    }.help("Settings".localized)
                 }
-                .help("Filename prefix".localized)
-                Spacer(minLength: 4)
-                Button { settings.show(.shortcuts) } label: {
-                    Label("Keyboard shortcuts".localized, systemImage: "keyboard")
-                }
-                .labelStyle(.iconOnly)
-                .help("Keyboard shortcuts".localized + " (⌘/)")
-                Text(AppShortcut.toggleQuality.shortcutText)
-                    .font(.caption.monospaced())
-                    .help(AppShortcut.toggleQuality.hint)
-                Picker("Image quality".localized, selection: $shortcuts.captureQuality) {
-                    ForEach(CaptureQuality.allCases, id: \.self) { quality in
-                        Text(quality.title).tag(quality)
-                    }
-                }
-                .pickerStyle(.menu).labelsHidden().fixedSize()
-                .help(AppShortcut.toggleQuality.hint)
             }
-            .buttonStyle(.borderless)
-            .font(.system(size: 11)).foregroundStyle(.secondary)
-            .padding(.horizontal, 16).frame(height: 34)
-            .background(.regularMaterial)
-        }
-        .background(GlassSurface())
-        .background(CompactWindowSizing())
-        .preferredColorScheme(appearance.mode.colorScheme)
-        .navigationTitle("XGlassShot")
-        .toolbar {
-            if #available(macOS 26, *) {
-                ToolbarSpacer(.flexible)
-            } else {
-                ToolbarItem { Spacer() }
+            .sheet(isPresented: $settings.isPresented) {
+                SettingsDock(storageManager: storage, shortcutsManager: ShortcutsManager.shared)
             }
-            ToolbarItemGroup(placement: .automatic) {
-                CaptureControlsRow()
-                Button { settings.show() } label: {
-                    Label("Settings".localized, systemImage: "gearshape")
-                }.help("Settings".localized)
-            }
-        }
-        .sheet(isPresented: $settings.isPresented) {
-            SettingsDock(storageManager: storage, shortcutsManager: shortcuts)
-        }
     }
 }
 

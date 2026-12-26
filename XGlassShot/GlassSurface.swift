@@ -5,13 +5,18 @@ import AppKit
 /// Keeps 85%+ of the window visually quiet so the user's capture takes center stage.
 struct StudioPalette {
     let isDark: Bool
+    let theme: GlassTheme
 
-    init(colorScheme: ColorScheme) {
+    init(colorScheme: ColorScheme, theme: GlassTheme = .morningPeach) {
         self.isDark = (colorScheme == .dark)
+        self.theme = theme
     }
 
     var windowBackground: Color {
-        isDark ? Color(hex: "1C1C1E") : Color(hex: "F5F5F7")
+        if isDark {
+            return theme.isDark ? Color(hex: "1C1E26") : Color(hex: "1C1C1E")
+        }
+        return theme.pageBackground
     }
 
     var surface: Color {
@@ -75,11 +80,11 @@ struct StudioPalette {
     }
 
     var accent: Color {
-        isDark ? Color(hex: "0A84FF") : Color(hex: "0071E3")
+        theme.accentColor
     }
 
     var accentSoft: Color {
-        isDark ? Color(hex: "0A84FF").opacity(0.18) : Color(hex: "0071E3").opacity(0.11)
+        theme.accentColor.opacity(isDark ? 0.20 : 0.13)
     }
 
     var coral: Color {
@@ -90,27 +95,12 @@ struct StudioPalette {
         isDark ? Color(hex: "30D158") : Color(hex: "28A745")
     }
 
-    var checkerboardCell: Color {
-        isDark ? Color.white.opacity(0.024) : Color.black.opacity(0.022)
-    }
-
     var previewShadow: Color {
-        isDark ? Color.black.opacity(0.52) : Color(hex: "0F172A").opacity(0.14)
+        isDark ? Color.black.opacity(0.52) : Color(hex: "1C1E26").opacity(0.14)
     }
 
     var beautifyGradient: LinearGradient {
-        if isDark {
-            return LinearGradient(
-                colors: [Color(hex: "27303F"), Color(hex: "24262B"), Color(hex: "2C2D34")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        return LinearGradient(
-            colors: [Color(hex: "DCE5F2"), Color(hex: "E9EEF5"), Color(hex: "E3E6EE")],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        theme.swatchGradient
     }
 }
 
@@ -131,37 +121,6 @@ struct GlassSurface: View {
             }
         }
         .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Subtle 10pt transparency checkerboard for the capture stage canvas.
-struct StageCheckerboardView: View {
-    let cellColor: Color
-    let cellSize: CGFloat = 10
-
-    var body: some View {
-        Canvas { context, size in
-            guard size.width > 0, size.height > 0 else { return }
-            let cols = Int(ceil(size.width / cellSize))
-            let rows = Int(ceil(size.height / cellSize))
-            var path = Path()
-            for row in 0..<rows {
-                let startCol = row.isMultiple(of: 2) ? 0 : 1
-                var col = startCol
-                while col < cols {
-                    path.addRect(CGRect(
-                        x: CGFloat(col) * cellSize,
-                        y: CGFloat(row) * cellSize,
-                        width: cellSize,
-                        height: cellSize
-                    ))
-                    col += 2
-                }
-            }
-            context.fill(path, with: .color(cellColor))
-        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

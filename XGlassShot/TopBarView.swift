@@ -54,7 +54,7 @@ struct TopBarView: View {
     }
 
     var body: some View {
-        let palette = StudioPalette(colorScheme: colorScheme)
+        let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
         GeometryReader { geometry in
             let compact = geometry.size.width <= 760
             HStack(spacing: 12) {
@@ -79,8 +79,10 @@ struct TopBarView: View {
                 )
                 Spacer(minLength: 4)
 
-                // Right zone: History sidebar toggle + Appearance quick toggle + Single Settings gear
-                HStack(spacing: 4) {
+                // Right zone: Ontide 6-theme swatch pill bar + History sidebar toggle + Appearance quick toggle + Single Settings gear
+                HStack(spacing: 6) {
+                    GlassThemePillBar(palette: palette)
+
                     ToolbarIconButton(
                         systemName: "sidebar.left",
                         isActive: showSidebar,

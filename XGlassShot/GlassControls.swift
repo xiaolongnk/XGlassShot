@@ -325,7 +325,7 @@ struct GlassDockButton<Label: View>: View {
                 .overlay(Capsule().fill(Color.white.opacity(isHovered ? 0.08 : 0)))
                 .overlay(
                     Capsule().strokeBorder(
-                        LinearGradient(colors: [Color.white.opacity(theme == .midnight ? 0.5 : 0.22), .clear],
+                        LinearGradient(colors: [Color.white.opacity(theme.isDark ? 0.5 : 0.22), .clear],
                                        startPoint: .top, endPoint: .bottom),
                         lineWidth: 1
                     )
@@ -363,7 +363,7 @@ struct GlassChipLabel: View {
                     shape: RoundedRectangle(cornerRadius: 8, style: .continuous),
                     fill: highlighted ? theme.glassHi : theme.glass,
                     border: theme.glassBorder,
-                    specularTop: Color.white.opacity(theme == .midnight ? 0.16 : 0.48),
+                    specularTop: Color.white.opacity(theme.isDark ? 0.16 : 0.48),
                     specularBottom: .clear
                 )
             )

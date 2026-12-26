@@ -47,7 +47,7 @@ struct BeautifulExportCompositor {
         var glassHighlightEnabled: Bool = true
         var filmGrainEnabled: Bool = true
         var blurRegions: [PrivacyBlurRect] = []
-        var backgroundStyle: BackgroundStyle = .gradient(.studioOntide)
+        var backgroundStyle: BackgroundStyle = .gradient(.studioSolar)
 
         nonisolated enum BackgroundStyle {
             case gradient(GradientPreset)
@@ -79,7 +79,7 @@ struct BeautifulExportCompositor {
             }
 
             static var studioPresets: [GradientPreset] {
-                allCases.filter(\.isStudio)
+                [.studioRose, .studioGlacier, .studioSequoia, .studioEmerald, .studioOntide, .studioSolar]
             }
 
             static var classicPresets: [GradientPreset] {
@@ -94,12 +94,12 @@ struct BeautifulExportCompositor {
                 case .mesh4: return "Aurora"
                 case .dark: return "Obsidian"
                 case .light: return "Cloud"
-                case .studioSequoia: return "Sequoia"
-                case .studioOntide: return "Ontide"
-                case .studioEmerald: return "Emerald Mist"
-                case .studioRose: return "Rose Quartz"
-                case .studioGlacier: return "Glacier"
-                case .studioSolar: return "Solar Flare"
+                case .studioRose: return "Morning Peach"
+                case .studioGlacier: return "Mist Blue"
+                case .studioSequoia: return "Sunset Glow"
+                case .studioEmerald: return "Emerald Dew"
+                case .studioOntide: return "Lavender Haze"
+                case .studioSolar: return "Warm Ink"
                 }
             }
 
@@ -123,80 +123,76 @@ struct BeautifulExportCompositor {
                 case .light:
                     return [NSColor(red: 0.92, green: 0.94, blue: 0.98, alpha: 1),
                             NSColor(red: 0.98, green: 0.98, blue: 1.00, alpha: 1)]
-                case .studioSequoia:
-                    return [NSColor(red: 0.07, green: 0.09, blue: 0.22, alpha: 1),
-                            NSColor(red: 0.24, green: 0.12, blue: 0.30, alpha: 1),
-                            NSColor(red: 0.72, green: 0.31, blue: 0.24, alpha: 1)]
-                case .studioOntide:
-                    return [NSColor(red: 0.06, green: 0.08, blue: 0.20, alpha: 1),
-                            NSColor(red: 0.20, green: 0.15, blue: 0.52, alpha: 1),
-                            NSColor(red: 0.06, green: 0.56, blue: 0.78, alpha: 1)]
-                case .studioEmerald:
-                    return [NSColor(red: 0.03, green: 0.14, blue: 0.13, alpha: 1),
-                            NSColor(red: 0.06, green: 0.38, blue: 0.36, alpha: 1),
-                            NSColor(red: 0.18, green: 0.68, blue: 0.52, alpha: 1)]
                 case .studioRose:
-                    return [NSColor(red: 0.18, green: 0.09, blue: 0.18, alpha: 1),
-                            NSColor(red: 0.55, green: 0.22, blue: 0.36, alpha: 1),
-                            NSColor(red: 0.94, green: 0.62, blue: 0.50, alpha: 1)]
+                    // Morning Peach: #FFD8BE -> #FFB5A7
+                    return [NSColor(red: 1.00, green: 0.847, blue: 0.745, alpha: 1),
+                            NSColor(red: 1.00, green: 0.710, blue: 0.655, alpha: 1)]
                 case .studioGlacier:
-                    return [NSColor(red: 0.14, green: 0.25, blue: 0.42, alpha: 1),
-                            NSColor(red: 0.34, green: 0.60, blue: 0.80, alpha: 1),
-                            NSColor(red: 0.84, green: 0.93, blue: 0.98, alpha: 1)]
+                    // Mist Blue: #DCEEFB -> #B6E0FE
+                    return [NSColor(red: 0.863, green: 0.933, blue: 0.984, alpha: 1),
+                            NSColor(red: 0.714, green: 0.878, blue: 0.996, alpha: 1)]
+                case .studioSequoia:
+                    // Sunset Glow: #FFE5B4 -> #FF9E80
+                    return [NSColor(red: 1.00, green: 0.898, blue: 0.706, alpha: 1),
+                            NSColor(red: 1.00, green: 0.620, blue: 0.502, alpha: 1)]
+                case .studioEmerald:
+                    // Emerald Dew: #D8F3DC -> #95D5B2
+                    return [NSColor(red: 0.847, green: 0.953, blue: 0.863, alpha: 1),
+                            NSColor(red: 0.584, green: 0.835, blue: 0.698, alpha: 1)]
+                case .studioOntide:
+                    // Lavender Haze: #EDE7F6 -> #D1C4E9
+                    return [NSColor(red: 0.929, green: 0.906, blue: 0.965, alpha: 1),
+                            NSColor(red: 0.820, green: 0.769, blue: 0.914, alpha: 1)]
                 case .studioSolar:
-                    return [NSColor(red: 0.10, green: 0.07, blue: 0.08, alpha: 1),
-                            NSColor(red: 0.48, green: 0.19, blue: 0.12, alpha: 1),
-                            NSColor(red: 0.95, green: 0.64, blue: 0.20, alpha: 1)]
+                    // Warm Ink: #1C1E26 -> #2A2D3A
+                    return [NSColor(red: 0.110, green: 0.118, blue: 0.149, alpha: 1),
+                            NSColor(red: 0.165, green: 0.176, blue: 0.227, alpha: 1)]
                 }
             }
 
             var auroraOrbs: [AuroraOrb] {
                 switch self {
+                case .studioRose:
+                    return [
+                        AuroraOrb(center: CGPoint(x: 0.20, y: 0.22), radius: 0.58,
+                                  color: NSColor(red: 1.00, green: 0.898, blue: 0.851, alpha: 0.52)),
+                        AuroraOrb(center: CGPoint(x: 0.82, y: 0.78), radius: 0.56,
+                                  color: NSColor(red: 1.00, green: 0.710, blue: 0.655, alpha: 0.42)),
+                    ]
+                case .studioGlacier:
+                    return [
+                        AuroraOrb(center: CGPoint(x: 0.22, y: 0.20), radius: 0.58,
+                                  color: NSColor(red: 0.94, green: 0.98, blue: 1.00, alpha: 0.56)),
+                        AuroraOrb(center: CGPoint(x: 0.80, y: 0.78), radius: 0.56,
+                                  color: NSColor(red: 0.56, green: 0.82, blue: 0.99, alpha: 0.42)),
+                    ]
                 case .studioSequoia:
                     return [
-                        AuroraOrb(center: CGPoint(x: 0.18, y: 0.22), radius: 0.55,
-                                  color: NSColor(red: 0.96, green: 0.45, blue: 0.22, alpha: 0.45)),
-                        AuroraOrb(center: CGPoint(x: 0.82, y: 0.78), radius: 0.60,
-                                  color: NSColor(red: 0.58, green: 0.24, blue: 0.88, alpha: 0.42)),
-                        AuroraOrb(center: CGPoint(x: 0.70, y: 0.20), radius: 0.42,
-                                  color: NSColor(red: 0.18, green: 0.68, blue: 0.95, alpha: 0.28)),
-                    ]
-                case .studioOntide:
-                    return [
-                        AuroraOrb(center: CGPoint(x: 0.20, y: 0.20), radius: 0.58,
-                                  color: NSColor(red: 0.38, green: 0.36, blue: 0.98, alpha: 0.52)),
-                        AuroraOrb(center: CGPoint(x: 0.82, y: 0.74), radius: 0.55,
-                                  color: NSColor(red: 0.06, green: 0.80, blue: 0.92, alpha: 0.46)),
-                        AuroraOrb(center: CGPoint(x: 0.55, y: 0.18), radius: 0.38,
-                                  color: NSColor(red: 0.82, green: 0.30, blue: 0.92, alpha: 0.30)),
+                        AuroraOrb(center: CGPoint(x: 0.20, y: 0.22), radius: 0.56,
+                                  color: NSColor(red: 1.00, green: 0.91, blue: 0.74, alpha: 0.52)),
+                        AuroraOrb(center: CGPoint(x: 0.82, y: 0.76), radius: 0.58,
+                                  color: NSColor(red: 1.00, green: 0.62, blue: 0.50, alpha: 0.42)),
                     ]
                 case .studioEmerald:
                     return [
                         AuroraOrb(center: CGPoint(x: 0.22, y: 0.76), radius: 0.60,
-                                  color: NSColor(red: 0.08, green: 0.86, blue: 0.58, alpha: 0.44)),
+                                  color: NSColor(red: 0.88, green: 0.98, blue: 0.90, alpha: 0.50)),
                         AuroraOrb(center: CGPoint(x: 0.82, y: 0.24), radius: 0.55,
-                                  color: NSColor(red: 0.08, green: 0.68, blue: 0.82, alpha: 0.38)),
+                                  color: NSColor(red: 0.45, green: 0.80, blue: 0.62, alpha: 0.40)),
                     ]
-                case .studioRose:
+                case .studioOntide:
                     return [
-                        AuroraOrb(center: CGPoint(x: 0.22, y: 0.25), radius: 0.55,
-                                  color: NSColor(red: 0.96, green: 0.48, blue: 0.60, alpha: 0.45)),
-                        AuroraOrb(center: CGPoint(x: 0.80, y: 0.76), radius: 0.58,
-                                  color: NSColor(red: 0.98, green: 0.74, blue: 0.46, alpha: 0.42)),
-                    ]
-                case .studioGlacier:
-                    return [
-                        AuroraOrb(center: CGPoint(x: 0.24, y: 0.22), radius: 0.56,
-                                  color: NSColor(red: 0.98, green: 0.99, blue: 1.0, alpha: 0.52)),
-                        AuroraOrb(center: CGPoint(x: 0.78, y: 0.78), radius: 0.58,
-                                  color: NSColor(red: 0.12, green: 0.56, blue: 0.96, alpha: 0.34)),
+                        AuroraOrb(center: CGPoint(x: 0.20, y: 0.22), radius: 0.58,
+                                  color: NSColor(red: 0.95, green: 0.93, blue: 0.99, alpha: 0.56)),
+                        AuroraOrb(center: CGPoint(x: 0.82, y: 0.74), radius: 0.56,
+                                  color: NSColor(red: 0.76, green: 0.68, blue: 0.91, alpha: 0.42)),
                     ]
                 case .studioSolar:
                     return [
-                        AuroraOrb(center: CGPoint(x: 0.26, y: 0.24), radius: 0.56,
-                                  color: NSColor(red: 0.98, green: 0.56, blue: 0.14, alpha: 0.50)),
-                        AuroraOrb(center: CGPoint(x: 0.82, y: 0.72), radius: 0.52,
-                                  color: NSColor(red: 0.96, green: 0.24, blue: 0.36, alpha: 0.36)),
+                        AuroraOrb(center: CGPoint(x: 0.24, y: 0.22), radius: 0.56,
+                                  color: NSColor(red: 0.28, green: 0.32, blue: 0.44, alpha: 0.44)),
+                        AuroraOrb(center: CGPoint(x: 0.80, y: 0.76), radius: 0.54,
+                                  color: NSColor(red: 0.34, green: 0.27, blue: 0.40, alpha: 0.34)),
                     ]
                 default:
                     return []

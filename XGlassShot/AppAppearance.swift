@@ -37,8 +37,13 @@ final class AppAppearance: ObservableObject {
         switch mode {
         case .light: return .light
         case .dark: return .dark
-        case .system: return theme == .midnight ? .dark : .light
+        case .system: return theme.isDark ? .dark : .light
         }
+    }
+
+    func selectTheme(_ newTheme: GlassTheme) {
+        theme = newTheme
+        mode = newTheme.isDark ? .dark : .light
     }
     /// Changes the background tint, never the opacity of text or screenshot pixels.
     @Published var transparency: Double {
@@ -56,7 +61,7 @@ final class AppAppearance: ObservableObject {
             backgroundName = defaults.string(forKey: "backgroundImageName") ?? "Custom image".localized
         }
         mode = Mode(rawValue: defaults.string(forKey: "appearanceMode") ?? "system") ?? .system
-        theme = GlassTheme(rawValue: defaults.string(forKey: "glassTheme") ?? "") ?? .aurora
+        theme = GlassTheme.fromPersistedRawValue(defaults.string(forKey: "glassTheme"))
         let saved = defaults.object(forKey: "glassTransparency") as? Double ?? 0.35
         transparency = min(0.8, max(0, saved.isFinite ? saved : 0.35))
         apply()

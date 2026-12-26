@@ -47,7 +47,7 @@ struct CapturePreviewView: View {
     private var historyEntries: [CaptureHistoryEntry] { historyManager.history.entries }
 
     var body: some View {
-        let palette = StudioPalette(colorScheme: colorScheme)
+        let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
         HStack(spacing: 0) {
             // Collapsible Left History Sidebar (zero overlap with canvas)
             if showSidebar {
@@ -61,7 +61,7 @@ struct CapturePreviewView: View {
                 let size = geometry.size
                 ZStack {
                     palette.windowBackground
-                    StageCheckerboardView(cellColor: palette.checkerboardCell)
+                    OntideStageSurface(theme: appearance.theme, isDark: palette.isDark)
 
                     previewContent(palette: palette, size: size, compact: compact)
 

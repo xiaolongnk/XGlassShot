@@ -7,18 +7,71 @@ struct GlassShadowLayer {
     let y: CGFloat
 }
 
-/// Three user-selectable luminous Liquid Glass palettes. Values mirror the
-/// approved v3 prototype (Aurora Sunset, Ocean Mist, Midnight Prism).
+/// Six signature Ontide luminous gradient palettes.
+/// Five airy daylight gradients plus one calm dark studio (`warmInk`).
 enum GlassTheme: String, CaseIterable, Identifiable {
-    case aurora, ocean, midnight
+    case morningPeach
+    case mistBlue
+    case sunsetGlow
+    case emeraldDew
+    case lavenderHaze
+    case warmInk
 
     var id: String { rawValue }
 
+    var isDark: Bool { self == .warmInk }
+
+    /// Migrates legacy GlassCap 2.0 theme keys (`aurora`, `ocean`, `midnight`) cleanly.
+    static func fromPersistedRawValue(_ raw: String?) -> GlassTheme {
+        guard let raw, !raw.isEmpty else { return .morningPeach }
+        if let exact = GlassTheme(rawValue: raw) { return exact }
+        switch raw {
+        case "aurora": return .morningPeach
+        case "ocean": return .mistBlue
+        case "midnight": return .warmInk
+        default: return .morningPeach
+        }
+    }
+
     var title: String {
         switch self {
-        case .aurora: return "Aurora Sunset".localized
-        case .ocean: return "Ocean Mist".localized
-        case .midnight: return "Midnight Prism".localized
+        case .morningPeach: return "Morning Peach".localized
+        case .mistBlue: return "Mist Blue".localized
+        case .sunsetGlow: return "Sunset Glow".localized
+        case .emeraldDew: return "Emerald Dew".localized
+        case .lavenderHaze: return "Lavender Haze".localized
+        case .warmInk: return "Warm Ink".localized
+        }
+    }
+
+    /// Exact primary hex pair matching the Ontide palette spec.
+    var swatchHexes: (start: String, end: String) {
+        switch self {
+        case .morningPeach: return ("FFD8BE", "FFB5A7")
+        case .mistBlue: return ("DCEEFB", "B6E0FE")
+        case .sunsetGlow: return ("FFE5B4", "FF9E80")
+        case .emeraldDew: return ("D8F3DC", "95D5B2")
+        case .lavenderHaze: return ("EDE7F6", "D1C4E9")
+        case .warmInk: return ("1C1E26", "2A2D3A")
+        }
+    }
+
+    var swatchGradient: LinearGradient {
+        LinearGradient(
+            colors: [Color(hex: swatchHexes.start), Color(hex: swatchHexes.end)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    var matchingExportPreset: BeautifulExportCompositor.Options.GradientPreset {
+        switch self {
+        case .morningPeach: return .studioRose
+        case .mistBlue: return .studioGlacier
+        case .sunsetGlow: return .studioSequoia
+        case .emeraldDew: return .studioEmerald
+        case .lavenderHaze: return .studioOntide
+        case .warmInk: return .studioSolar
         }
     }
 
@@ -30,170 +83,193 @@ enum GlassTheme: String, CaseIterable, Identifiable {
         let end: CGFloat
     }
 
-    private static func rgb(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> Color {
-        Color(.sRGB, red: r / 255, green: g / 255, blue: b / 255, opacity: a)
-    }
-
     var pageBackground: Color {
         switch self {
-        case .aurora: return Color(hex: "eef1f7")
-        case .ocean: return Color(hex: "ebf3fa")
-        case .midnight: return Color(hex: "090c14")
+        case .morningPeach: return Color(hex: "FFF6F0")
+        case .mistBlue: return Color(hex: "F1F7FD")
+        case .sunsetGlow: return Color(hex: "FFF5EC")
+        case .emeraldDew: return Color(hex: "F0FAF3")
+        case .lavenderHaze: return Color(hex: "F6F3FB")
+        case .warmInk: return Color(hex: "1C1E26")
         }
     }
 
     var baseColors: [Color] {
-        switch self {
-        case .aurora:
-            return [Color(hex: "f3f6ff"), Color(hex: "faf5ff"), Color(hex: "fff7ed")]
-        case .ocean:
-            return [Color(hex: "eff6ff"), Color(hex: "f0fdfa"), Color(hex: "eef2ff")]
-        case .midnight:
-            return [Color(hex: "0d1221"), Color(hex: "151428"), Color(hex: "171122")]
-        }
+        [Color(hex: swatchHexes.start), Color(hex: swatchHexes.end)]
     }
 
     var gradientAngle: Double {
-        self == .midnight ? 145 : 135
+        isDark ? 145 : 135
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .morningPeach: return Color(hex: "D96B52")
+        case .mistBlue: return Color(hex: "2B7DC4")
+        case .sunsetGlow: return Color(hex: "D96A3A")
+        case .emeraldDew: return Color(hex: "2F8F63")
+        case .lavenderHaze: return Color(hex: "7357B8")
+        case .warmInk: return Color(hex: "8AB4F8")
+        }
     }
 
     var blobs: [Blob] {
         switch self {
-        case .aurora:
+        case .morningPeach:
             return [
-                Blob(center: CGPoint(x: 0.14, y: 0.18), size: CGSize(width: 0.62, height: 0.58), color: Self.rgb(125, 211, 252), alpha: 0.72, end: 0.72),
-                Blob(center: CGPoint(x: 0.86, y: 0.22), size: CGSize(width: 0.58, height: 0.60), color: Self.rgb(251, 182, 206), alpha: 0.70, end: 0.72),
-                Blob(center: CGPoint(x: 0.78, y: 0.86), size: CGSize(width: 0.64, height: 0.62), color: Self.rgb(253, 186, 116), alpha: 0.65, end: 0.72),
-                Blob(center: CGPoint(x: 0.22, y: 0.84), size: CGSize(width: 0.56, height: 0.56), color: Self.rgb(167, 139, 250), alpha: 0.62, end: 0.72)
+                Blob(center: CGPoint(x: 0.16, y: 0.18), size: CGSize(width: 0.65, height: 0.60), color: Color(hex: "FFD8BE"), alpha: 0.72, end: 0.74),
+                Blob(center: CGPoint(x: 0.84, y: 0.24), size: CGSize(width: 0.58, height: 0.58), color: Color(hex: "FFB5A7"), alpha: 0.64, end: 0.74),
+                Blob(center: CGPoint(x: 0.72, y: 0.84), size: CGSize(width: 0.62, height: 0.58), color: Color(hex: "FFE5D9"), alpha: 0.70, end: 0.72),
+                Blob(center: CGPoint(x: 0.20, y: 0.82), size: CGSize(width: 0.54, height: 0.54), color: Color(hex: "FCD5CE"), alpha: 0.58, end: 0.72)
             ]
-        case .ocean:
+        case .mistBlue:
             return [
-                Blob(center: CGPoint(x: 0.15, y: 0.15), size: CGSize(width: 0.64, height: 0.60), color: Self.rgb(96, 165, 250), alpha: 0.70, end: 0.72),
-                Blob(center: CGPoint(x: 0.88, y: 0.24), size: CGSize(width: 0.58, height: 0.60), color: Self.rgb(94, 234, 212), alpha: 0.62, end: 0.72),
-                Blob(center: CGPoint(x: 0.75, y: 0.88), size: CGSize(width: 0.60, height: 0.60), color: Self.rgb(165, 180, 252), alpha: 0.72, end: 0.72),
-                Blob(center: CGPoint(x: 0.18, y: 0.82), size: CGSize(width: 0.54, height: 0.54), color: Self.rgb(129, 140, 248), alpha: 0.52, end: 0.72)
+                Blob(center: CGPoint(x: 0.15, y: 0.18), size: CGSize(width: 0.64, height: 0.60), color: Color(hex: "DCEEFB"), alpha: 0.76, end: 0.74),
+                Blob(center: CGPoint(x: 0.85, y: 0.22), size: CGSize(width: 0.58, height: 0.60), color: Color(hex: "B6E0FE"), alpha: 0.66, end: 0.74),
+                Blob(center: CGPoint(x: 0.76, y: 0.86), size: CGSize(width: 0.60, height: 0.58), color: Color(hex: "CFE8FF"), alpha: 0.64, end: 0.72),
+                Blob(center: CGPoint(x: 0.20, y: 0.80), size: CGSize(width: 0.56, height: 0.54), color: Color(hex: "E0F2FE"), alpha: 0.60, end: 0.72)
             ]
-        case .midnight:
+        case .sunsetGlow:
             return [
-                Blob(center: CGPoint(x: 0.16, y: 0.18), size: CGSize(width: 0.60, height: 0.56), color: Self.rgb(56, 189, 248), alpha: 0.42, end: 0.70),
-                Blob(center: CGPoint(x: 0.84, y: 0.20), size: CGSize(width: 0.56, height: 0.58), color: Self.rgb(192, 132, 252), alpha: 0.44, end: 0.70),
-                Blob(center: CGPoint(x: 0.78, y: 0.84), size: CGSize(width: 0.62, height: 0.58), color: Self.rgb(251, 146, 60), alpha: 0.34, end: 0.70),
-                Blob(center: CGPoint(x: 0.20, y: 0.82), size: CGSize(width: 0.56, height: 0.56), color: Self.rgb(99, 102, 241), alpha: 0.42, end: 0.70)
+                Blob(center: CGPoint(x: 0.16, y: 0.18), size: CGSize(width: 0.64, height: 0.60), color: Color(hex: "FFE5B4"), alpha: 0.74, end: 0.74),
+                Blob(center: CGPoint(x: 0.84, y: 0.24), size: CGSize(width: 0.58, height: 0.58), color: Color(hex: "FF9E80"), alpha: 0.58, end: 0.74),
+                Blob(center: CGPoint(x: 0.76, y: 0.84), size: CGSize(width: 0.62, height: 0.58), color: Color(hex: "FFC8A2"), alpha: 0.64, end: 0.72),
+                Blob(center: CGPoint(x: 0.22, y: 0.82), size: CGSize(width: 0.54, height: 0.54), color: Color(hex: "FFE0B2"), alpha: 0.62, end: 0.72)
+            ]
+        case .emeraldDew:
+            return [
+                Blob(center: CGPoint(x: 0.16, y: 0.18), size: CGSize(width: 0.64, height: 0.60), color: Color(hex: "D8F3DC"), alpha: 0.74, end: 0.74),
+                Blob(center: CGPoint(x: 0.84, y: 0.24), size: CGSize(width: 0.58, height: 0.58), color: Color(hex: "95D5B2"), alpha: 0.58, end: 0.74),
+                Blob(center: CGPoint(x: 0.74, y: 0.84), size: CGSize(width: 0.60, height: 0.58), color: Color(hex: "B7E4C7"), alpha: 0.66, end: 0.72),
+                Blob(center: CGPoint(x: 0.20, y: 0.82), size: CGSize(width: 0.54, height: 0.54), color: Color(hex: "E6F8EA"), alpha: 0.60, end: 0.72)
+            ]
+        case .lavenderHaze:
+            return [
+                Blob(center: CGPoint(x: 0.16, y: 0.18), size: CGSize(width: 0.64, height: 0.60), color: Color(hex: "EDE7F6"), alpha: 0.76, end: 0.74),
+                Blob(center: CGPoint(x: 0.84, y: 0.24), size: CGSize(width: 0.58, height: 0.58), color: Color(hex: "D1C4E9"), alpha: 0.64, end: 0.74),
+                Blob(center: CGPoint(x: 0.76, y: 0.84), size: CGSize(width: 0.60, height: 0.58), color: Color(hex: "E1D5F2"), alpha: 0.64, end: 0.72),
+                Blob(center: CGPoint(x: 0.22, y: 0.82), size: CGSize(width: 0.54, height: 0.54), color: Color(hex: "F3EEFA"), alpha: 0.62, end: 0.72)
+            ]
+        case .warmInk:
+            return [
+                Blob(center: CGPoint(x: 0.18, y: 0.20), size: CGSize(width: 0.62, height: 0.58), color: Color(hex: "3B4258"), alpha: 0.52, end: 0.72),
+                Blob(center: CGPoint(x: 0.82, y: 0.22), size: CGSize(width: 0.58, height: 0.58), color: Color(hex: "2A2D3A"), alpha: 0.62, end: 0.72),
+                Blob(center: CGPoint(x: 0.76, y: 0.84), size: CGSize(width: 0.60, height: 0.58), color: Color(hex: "4A3B52"), alpha: 0.36, end: 0.72),
+                Blob(center: CGPoint(x: 0.22, y: 0.82), size: CGSize(width: 0.54, height: 0.54), color: Color(hex: "2F3C4F"), alpha: 0.44, end: 0.72)
             ]
         }
     }
 
     var winTintBaseAlpha: Double {
-        self == .midnight ? 0.42 : 0.34
+        isDark ? 0.42 : 0.30
     }
 
     var winTintColor: Color {
-        self == .midnight ? Self.rgb(20, 22, 34) : .white
+        isDark ? Color(hex: "1C1E26") : .white
     }
 
     var winRim: Color {
-        self == .midnight ? Color.white.opacity(0.24) : Color.white.opacity(0.92)
+        isDark ? Color.white.opacity(0.22) : Color.white.opacity(0.90)
     }
 
     var winOuter: Color {
-        self == .midnight ? Color.black.opacity(0.65) : Color(hex: "0f172a").opacity(0.12)
+        isDark ? Color.black.opacity(0.65) : Color(hex: "0f172a").opacity(0.10)
     }
 
     var textPrimary: Color {
-        self == .midnight ? Color(hex: "f8fafc") : Color(hex: "0f172a")
+        isDark ? Color(hex: "F5F6FA") : Color(hex: "1C1E26")
     }
 
     var textSecondary: Color {
-        self == .midnight ? Color(hex: "f8fafc").opacity(0.66) : Color(hex: "0f172a").opacity(0.62)
+        isDark ? Color(hex: "F5F6FA").opacity(0.68) : Color(hex: "1C1E26").opacity(0.62)
     }
 
     var glass: Color {
-        self == .midnight ? Color.white.opacity(0.11) : Color.white.opacity(0.50)
+        isDark ? Color.white.opacity(0.10) : Color.white.opacity(0.56)
     }
 
     var glassHi: Color {
-        self == .midnight ? Color.white.opacity(0.20) : Color.white.opacity(0.76)
+        isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.80)
     }
 
     var glassDock: Color {
-        self == .midnight ? Self.rgb(28, 30, 46, 0.56) : Color.white.opacity(0.56)
+        isDark ? Color(hex: "252834").opacity(0.62) : Color.white.opacity(0.64)
     }
 
     var glassBorder: Color {
-        self == .midnight ? Color.white.opacity(0.20) : Color.white.opacity(0.78)
+        isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.82)
     }
 
     var glassEdge: Color {
-        self == .midnight ? Color.white.opacity(0.08) : Color(hex: "0f172a").opacity(0.07)
+        isDark ? Color.white.opacity(0.10) : Color(hex: "1C1E26").opacity(0.08)
     }
 
     var glassSpecularTop: Color {
-        self == .midnight ? Color.white.opacity(0.28) : Color.white.opacity(0.96)
+        isDark ? Color.white.opacity(0.24) : Color.white.opacity(0.96)
     }
 
     var glassSpecularBottom: Color {
-        self == .midnight ? Color.white.opacity(0.06) : Color.white.opacity(0.35)
+        isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.35)
     }
 
     var dockShadows: [GlassShadowLayer] {
-        if self == .midnight {
+        if isDark {
             return [GlassShadowLayer(color: .black.opacity(0.52), radius: 27, y: 22)]
         }
         return [
-            GlassShadowLayer(color: Self.rgb(79, 70, 229, 0.14), radius: 21, y: 18),
-            GlassShadowLayer(color: Color(hex: "0f172a").opacity(0.07), radius: 6, y: 4)
+            GlassShadowLayer(color: accentColor.opacity(0.14), radius: 21, y: 18),
+            GlassShadowLayer(color: Color(hex: "1C1E26").opacity(0.07), radius: 6, y: 4)
         ]
     }
 
     var capturePillShadow: GlassShadowLayer {
-        GlassShadowLayer(color: Color(hex: "0f172a").opacity(0.06), radius: 7, y: 4)
+        GlassShadowLayer(color: Color(hex: "1C1E26").opacity(0.06), radius: 7, y: 4)
     }
 
     var filmstripShadow: GlassShadowLayer {
-        GlassShadowLayer(color: Color(hex: "0f172a").opacity(0.08), radius: 13, y: 10)
+        GlassShadowLayer(color: Color(hex: "1C1E26").opacity(0.08), radius: 13, y: 10)
     }
 
     var primaryGradient: [Color] {
-        self == .midnight ? [Color(hex: "ffffff"), Color(hex: "e2e8f0")] : [Color(hex: "1e293b"), Color(hex: "0f172a")]
+        isDark ? [Color(hex: "F5F6FA"), Color(hex: "D9DEE8")] : [Color(hex: "2A2D3A"), Color(hex: "1C1E26")]
     }
 
     var primaryForeground: Color {
-        self == .midnight ? Color(hex: "0f172a") : .white
+        isDark ? Color(hex: "1C1E26") : .white
     }
 
     var primaryShadow: GlassShadowLayer {
-        GlassShadowLayer(color: Color(hex: "0f172a").opacity(0.22), radius: 8, y: 6)
+        GlassShadowLayer(color: Color(hex: "1C1E26").opacity(0.22), radius: 8, y: 6)
     }
 
     var chip: Color {
-        self == .midnight ? Color.white.opacity(0.12) : Color.white.opacity(0.45)
+        isDark ? Color.white.opacity(0.12) : Color.white.opacity(0.50)
     }
 
     var divider: Color {
-        self == .midnight ? Color.white.opacity(0.14) : Color(hex: "0f172a").opacity(0.09)
+        isDark ? Color.white.opacity(0.14) : Color(hex: "1C1E26").opacity(0.09)
     }
 
     var activeBackground: Color {
-        self == .midnight ? Self.rgb(167, 139, 250, 0.25) : Self.rgb(99, 102, 241, 0.22)
+        accentColor.opacity(isDark ? 0.28 : 0.16)
     }
 
     var activeForeground: Color {
-        self == .midnight ? Color(hex: "c4b5fd") : Color(hex: "4f46e5")
+        accentColor
     }
 
     var nativeAppearance: NSAppearance.Name {
-        self == .midnight ? .darkAqua : .aqua
+        isDark ? .darkAqua : .aqua
     }
 
     var placeholderGradients: [[Color]] {
-        self == .midnight
-            ? [[Color(hex: "3b4a6b"), Color(hex: "1b2238")], [Color(hex: "4c3a75"), Color(hex: "241b3d")], [Color(hex: "6b4a55"), Color(hex: "2d2030")]]
-            : [[Color(hex: "ffffff"), Color(hex: "dbeafe")], [Color(hex: "1e293b"), Color(hex: "0f172a")], [Color(hex: "e0e7ff"), Color(hex: "fbcfe8")]]
+        isDark
+            ? [[Color(hex: "2A2D3A"), Color(hex: "1C1E26")], [Color(hex: "3B3752"), Color(hex: "1C1E26")], [Color(hex: "354152"), Color(hex: "1C1E26")]]
+            : [[Color(hex: "FFD8BE"), Color(hex: "FFB5A7")], [Color(hex: "DCEEFB"), Color(hex: "B6E0FE")], [Color(hex: "EDE7F6"), Color(hex: "D1C4E9")]]
     }
 }
 
-/// Draws the prototype's five-layer CSS mesh (four soft elliptical radial glows
-/// over a diagonal base gradient) with CoreGraphics via SwiftUI Canvas.
+/// Draws the luminous multi-layer Ontide mesh gradient with CoreGraphics via SwiftUI Canvas.
 struct LuminousMeshView: View {
     let theme: GlassTheme
 
@@ -236,12 +312,100 @@ struct LuminousMeshView: View {
     }
 }
 
-/// Three-swatch theme picker shared by the Preferences popover and Settings.
+/// Clean luminous studio stage canvas harmonized to the active Ontide theme.
+/// Replaces the legacy checkerboard mosaic with a soft radial ambient tint and subtle hairline border.
+struct OntideStageSurface: View {
+    let theme: GlassTheme
+    let isDark: Bool
+
+    var body: some View {
+        ZStack {
+            // Subtle luminous theme wash
+            LinearGradient(
+                colors: [
+                    Color(hex: theme.swatchHexes.start).opacity(isDark ? 0.96 : 0.42),
+                    Color(hex: theme.swatchHexes.end).opacity(isDark ? 0.96 : 0.34)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            // Soft radial studio spotlight
+            RadialGradient(
+                colors: [
+                    (isDark ? Color.white.opacity(0.07) : Color.white.opacity(0.58)),
+                    Color.clear
+                ],
+                center: .center,
+                startRadius: 20,
+                endRadius: 520
+            )
+
+            // Ultra-fine inset hairline frame to ground the stage
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    isDark ? Color.white.opacity(0.08) : Color(hex: "1C1E26").opacity(0.06),
+                    lineWidth: 0.75
+                )
+                .padding(10)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Sleek compact pill swatch bar for switching between the 6 Ontide themes directly in the toolbar.
+struct GlassThemePillBar: View {
+    @ObservedObject private var appearance = AppAppearance.shared
+    let palette: StudioPalette
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(GlassTheme.allCases) { option in
+                let selected = appearance.theme == option
+                Button {
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        appearance.selectTheme(option)
+                    }
+                } label: {
+                    Circle()
+                        .fill(option.swatchGradient)
+                        .frame(width: 14, height: 14)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    selected
+                                        ? palette.textPrimary
+                                        : (option.isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.14)),
+                                    lineWidth: selected ? 1.8 : 0.75
+                                )
+                        )
+                        .scaleEffect(selected ? 1.15 : 1.0)
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .help(option.title)
+                .accessibilityLabel(option.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
+        .background(
+            Capsule()
+                .fill(palette.segmentBackground)
+                .overlay(Capsule().strokeBorder(palette.hairline, lineWidth: 0.5))
+        )
+        .animation(.easeOut(duration: 0.16), value: appearance.theme)
+    }
+}
+
+/// Six-swatch theme picker shared by Settings.
 struct GlassThemeSwatchPicker: View {
     @ObservedObject private var appearance = AppAppearance.shared
     @ObservedObject private var localization = LocalizationManager.shared
-    var swatchWidth: CGFloat = 68
-    var swatchHeight: CGFloat = 34
+    var swatchWidth: CGFloat = 54
+    var swatchHeight: CGFloat = 30
 
     var body: some View {
         let palette = appearance.theme
@@ -249,11 +413,12 @@ struct GlassThemeSwatchPicker: View {
             ForEach(GlassTheme.allCases) { option in
                 let selected = appearance.theme == option
                 Button {
-                    withAnimation(.easeInOut(duration: 0.25)) { appearance.theme = option }
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        appearance.selectTheme(option)
+                    }
                 } label: {
                     VStack(spacing: 4) {
-                        LuminousMeshView(theme: option)
-                            .overlay(option.winTintColor.opacity(option.winTintBaseAlpha * 0.5))
+                        option.swatchGradient
                             .frame(width: swatchWidth, height: swatchHeight)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .overlay(
@@ -263,10 +428,10 @@ struct GlassThemeSwatchPicker: View {
                             )
                             .shadow(color: Color.black.opacity(selected ? 0.16 : 0), radius: 4, y: 2)
                         Text(option.title)
-                            .font(.system(size: 9.5, weight: selected ? .semibold : .regular))
+                            .font(.system(size: 8.5, weight: selected ? .semibold : .regular))
                             .foregroundStyle(selected ? palette.textPrimary : palette.textSecondary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.6)
+                            .minimumScaleFactor(0.55)
                             .frame(width: swatchWidth)
                     }
                 }

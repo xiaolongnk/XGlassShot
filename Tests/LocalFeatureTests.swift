@@ -204,4 +204,20 @@ final class LocalFeatureTests: XCTestCase {
         XCTAssertEqual(norm.size.width, 0.4, accuracy: 0.001)
         XCTAssertEqual(norm.size.height, 0.5, accuracy: 0.001)
     }
+
+    @MainActor
+    func testOntideSixStudioPresetsMatchPaletteOrderAndDarkDefault() throws {
+        let studio = BeautifulExportCompositor.Options.GradientPreset.studioPresets
+        XCTAssertEqual(studio.count, 6)
+        XCTAssertEqual(
+            studio.map(\.label),
+            ["Morning Peach", "Mist Blue", "Sunset Glow", "Emerald Dew", "Lavender Haze", "Warm Ink"]
+        )
+
+        let defaults = BeautifulExportCompositor.Options()
+        guard case .gradient(let defaultPreset) = defaults.backgroundStyle else {
+            return XCTFail("Expected default backgroundStyle to be a gradient")
+        }
+        XCTAssertEqual(defaultPreset.label, "Warm Ink")
+    }
 }

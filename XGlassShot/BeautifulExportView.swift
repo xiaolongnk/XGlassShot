@@ -9,8 +9,9 @@ struct BeautifulExportView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @ObservedObject private var appearance = AppAppearance.shared
     @State private var options = BeautifulExportCompositor.Options()
-    @State private var selectedPreset: BeautifulExportCompositor.Options.GradientPreset = .studioOntide
+    @State private var selectedPreset: BeautifulExportCompositor.Options.GradientPreset = .studioRose
     @State private var blurModeEnabled = false
     @State private var activeBlurStyle: BeautifulExportCompositor.BlurStyle = .gaussian
     @State private var dragStart: CGPoint?
@@ -189,6 +190,11 @@ struct BeautifulExportView: View {
         }
         .frame(width: 480, height: 610)
         .background(GlassSurface())
+        .onAppear {
+            let preset = appearance.theme.matchingExportPreset
+            selectedPreset = preset
+            options.backgroundStyle = .gradient(preset)
+        }
         .onExitCommand { dismiss() }
     }
 

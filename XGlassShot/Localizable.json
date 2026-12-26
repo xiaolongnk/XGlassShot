@@ -200,7 +200,13 @@
     "Emerald Mist": "Emerald Mist",
     "Rose Quartz": "Rose Quartz",
     "Glacier": "Glacier",
-    "Solar Flare": "Solar Flare"
+    "Solar Flare": "Solar Flare",
+    "Morning Peach": "Morning Peach",
+    "Mist Blue": "Mist Blue",
+    "Sunset Glow": "Sunset Glow",
+    "Emerald Dew": "Emerald Dew",
+    "Lavender Haze": "Lavender Haze",
+    "Warm Ink": "Warm Ink"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -403,7 +409,13 @@
     "Emerald Mist": "翡翠薄雾",
     "Rose Quartz": "蔷薇粉晶",
     "Glacier": "冰川晴空",
-    "Solar Flare": "耀斑琥珀"
+    "Solar Flare": "耀斑琥珀",
+    "Morning Peach": "晨曦蜜桃",
+    "Mist Blue": "雾屿晴蓝",
+    "Sunset Glow": "晚霞余晖",
+    "Emerald Dew": "翡翠晨露",
+    "Lavender Haze": "薰衣草雾",
+    "Warm Ink": "暖墨深空"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -606,7 +618,13 @@
     "Emerald Mist": "エメラルドミスト",
     "Rose Quartz": "ローズクォーツ",
     "Glacier": "グレーシャー",
-    "Solar Flare": "ソーラーフレア"
+    "Solar Flare": "ソーラーフレア",
+    "Morning Peach": "モーニングピーチ",
+    "Mist Blue": "ミストブルー",
+    "Sunset Glow": "サンセットグロウ",
+    "Emerald Dew": "エメラルドデュー",
+    "Lavender Haze": "ラベンダーヘイズ",
+    "Warm Ink": "ウォームインク"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -809,7 +827,13 @@
     "Emerald Mist": "Bruma esmeralda",
     "Rose Quartz": "Cuarzo rosa",
     "Glacier": "Glaciar",
-    "Solar Flare": "Llamarada solar"
+    "Solar Flare": "Llamarada solar",
+    "Morning Peach": "Melocotón Matutino",
+    "Mist Blue": "Azul Bruma",
+    "Sunset Glow": "Resplandor Solar",
+    "Emerald Dew": "Rocío Esmeralda",
+    "Lavender Haze": "Bruma Lavanda",
+    "Warm Ink": "Tinta Cálida"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1012,7 +1036,13 @@
     "Emerald Mist": "Brume émeraude",
     "Rose Quartz": "Quartz rose",
     "Glacier": "Glacier",
-    "Solar Flare": "Éruption solaire"
+    "Solar Flare": "Éruption solaire",
+    "Morning Peach": "Pêche Matinale",
+    "Mist Blue": "Bleu Brume",
+    "Sunset Glow": "Lueur du Soir",
+    "Emerald Dew": "Rosée Émeraude",
+    "Lavender Haze": "Brume Lavande",
+    "Warm Ink": "Encre Chaude"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1215,7 +1245,13 @@
     "Emerald Mist": "Smaragdnebel",
     "Rose Quartz": "Rosenquarz",
     "Glacier": "Gletscher",
-    "Solar Flare": "Sonneneruption"
+    "Solar Flare": "Sonneneruption",
+    "Morning Peach": "Morgenpfirsich",
+    "Mist Blue": "Nebelblau",
+    "Sunset Glow": "Abendglut",
+    "Emerald Dew": "Smaragdtau",
+    "Lavender Haze": "Lavendeldunst",
+    "Warm Ink": "Warme Tinte"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1418,7 +1454,13 @@
     "Emerald Mist": "에메랄드 미스트",
     "Rose Quartz": "로즈 쿼츠",
     "Glacier": "글래시어",
-    "Solar Flare": "솔라 플레어"
+    "Solar Flare": "솔라 플레어",
+    "Morning Peach": "모닝 피치",
+    "Mist Blue": "미스트 블루",
+    "Sunset Glow": "선셋 글로우",
+    "Emerald Dew": "에메랄드 듀",
+    "Lavender Haze": "라벤더 헤이즈",
+    "Warm Ink": "웜 잉크"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -1624,7 +1666,13 @@
     "Emerald Mist": "翡翠薄霧",
     "Rose Quartz": "薔薇粉晶",
     "Glacier": "冰川晴空",
-    "Solar Flare": "耀斑琥珀"
+    "Solar Flare": "耀斑琥珀",
+    "Morning Peach": "晨曦蜜桃",
+    "Mist Blue": "霧嶼晴藍",
+    "Sunset Glow": "晚霞餘暉",
+    "Emerald Dew": "翡翠晨露",
+    "Lavender Haze": "薰衣草霧",
+    "Warm Ink": "暖墨深空"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -1830,7 +1878,13 @@
     "Emerald Mist": "Nebbia smeraldo",
     "Rose Quartz": "Quarzo rosa",
     "Glacier": "Ghiacciaio",
-    "Solar Flare": "Brillamento solare"
+    "Solar Flare": "Brillamento solare",
+    "Morning Peach": "Pesca del Mattino",
+    "Mist Blue": "Blu Nebbia",
+    "Sunset Glow": "Bagliore al Tramonto",
+    "Emerald Dew": "Rugiada Smeraldo",
+    "Lavender Haze": "Foschia Lavanda",
+    "Warm Ink": "Inchiostro Caldo"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2036,6 +2090,12 @@
     "Emerald Mist": "Smaragdmist",
     "Rose Quartz": "Rozenkwarts",
     "Glacier": "Gletsjer",
-    "Solar Flare": "Zonnevlam"
+    "Solar Flare": "Zonnevlam",
+    "Morning Peach": "Ochtendperzik",
+    "Mist Blue": "Mistblauw",
+    "Sunset Glow": "Avondgloed",
+    "Emerald Dew": "Smaragddauw",
+    "Lavender Haze": "Lavendelnevel",
+    "Warm Ink": "Warme Inkt"
   }
 }

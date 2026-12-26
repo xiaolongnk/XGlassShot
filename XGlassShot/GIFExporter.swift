@@ -29,7 +29,7 @@ enum GIFExportError: LocalizedError, Equatable {
 
 @available(macOS 12.3, *)
 enum GIFExporter {
-    enum FPS: Int, CaseIterable, Codable, Identifiable, Sendable {
+    nonisolated enum FPS: Int, CaseIterable, Codable, Identifiable, Sendable {
         case fps10 = 10
         case fps15 = 15
         case fps20 = 20
@@ -39,7 +39,7 @@ enum GIFExporter {
         var frameDuration: TimeInterval { 1.0 / Double(rawValue) }
     }
 
-    enum MaxWidth: Int, CaseIterable, Codable, Identifiable, Sendable {
+    nonisolated enum MaxWidth: Int, CaseIterable, Codable, Identifiable, Sendable {
         case compact = 640
         case standard = 960
         case hd = 1280
@@ -48,14 +48,14 @@ enum GIFExporter {
         var title: String { "\(rawValue)px" }
     }
 
-    enum LoopMode: Int, CaseIterable, Codable, Identifiable, Sendable {
+    nonisolated enum LoopMode: Int, CaseIterable, Codable, Identifiable, Sendable {
         case infinite = 0
         case once = 1
 
         var id: Int { rawValue }
     }
 
-    struct Options: Codable, Equatable, Sendable {
+    nonisolated struct Options: Codable, Equatable, Sendable {
         var fps: FPS = .fps15
         var maxWidth: MaxWidth = .standard
         var loopMode: LoopMode = .infinite
@@ -68,6 +68,7 @@ enum GIFExporter {
         var deduplicationThreshold: Double = 0.002
 
         static let defaultsKeyPrefix = "gifExportPreset."
+        static let maxSingleFrameDelay: TimeInterval = 10.0
 
         static func loadFromDefaults(_ defaults: UserDefaults = .standard) -> Options {
             var options = Options()
@@ -159,7 +160,133 @@ enum GIFExporter {
         return Int64(max(4096, estimated))
     }
 
-    // MARK: - Export from MOV
+    // MARK: - Streaming GIF Writer (O(1) Memory)
+
+    nonisolated private final class StreamingGIFWriter {
+        private let stagedURL: URL
+        private let destination: CGImageDestination
+        private let options: Options
+        private let compositorOptions: BeautifulExportCompositor.Options
+
+        private var previousImage: CGImage?
+        private var previousDelay: TimeInterval = 0
+        private(set) var frameCount: Int = 0
+        private(set) var deduplicatedCount: Int = 0
+        private(set) var totalDuration: TimeInterval = 0
+        private(set) var finalPixelSize: CGSize = .zero
+
+        init(stagedURL: URL, estimatedFrameCount: Int, options: Options) throws {
+            self.stagedURL = stagedURL
+            self.options = options
+
+            var comp = BeautifulExportCompositor.Options()
+            comp.padding = options.glassFramePadding
+            comp.cornerRadius = options.glassFrameCornerRadius
+            comp.shadowRadius = 18
+            comp.shadowOpacity = 0.30
+            self.compositorOptions = comp
+
+            let capacity = max(1, estimatedFrameCount)
+            guard let destination = CGImageDestinationCreateWithURL(
+                stagedURL as CFURL,
+                UTType.gif.identifier as CFString,
+                capacity,
+                nil
+            ) else {
+                throw GIFExportError.destinationCreationFailed
+            }
+            let fileProperties: [CFString: Any] = [
+                kCGImagePropertyGIFDictionary: [
+                    kCGImagePropertyGIFLoopCount: options.loopMode.rawValue
+                ]
+            ]
+            CGImageDestinationSetProperties(destination, fileProperties as CFDictionary)
+            self.destination = destination
+        }
+
+        func append(image: CGImage, duration: TimeInterval) throws {
+            let maxW = CGFloat(options.maxWidth.rawValue)
+            let scaled = GIFExporter.scaleDownIfNeeded(image, maxWidth: maxW) ?? image
+            let clampedDelay = GIFExporter.clampFrameDelay(duration)
+
+            if options.deduplicateFrames,
+               let prev = previousImage,
+               GIFExporter.framesAreNearlyEqual(prev, scaled, threshold: options.deduplicationThreshold) {
+                previousDelay = min(Options.maxSingleFrameDelay, previousDelay + clampedDelay)
+                deduplicatedCount += 1
+                return
+            }
+
+            if let prev = previousImage {
+                flush(image: prev, delay: previousDelay)
+            }
+            previousImage = scaled
+            previousDelay = clampedDelay
+        }
+
+        func finish(to destinationURL: URL) throws -> ExportResult {
+            if let last = previousImage {
+                flush(image: last, delay: previousDelay)
+                previousImage = nil
+                previousDelay = 0
+            }
+            guard frameCount > 0 else {
+                throw GIFExportError.noFramesExtracted
+            }
+            guard CGImageDestinationFinalize(destination) else {
+                throw GIFExportError.destinationFinalizeFailed
+            }
+
+            // ImageIO may emit a "GIF87a" header for opaque frames even when GIF89a
+            // delay/loop extensions are present; normalize to "GIF89a" for strict decoders.
+            var gifData = try Data(contentsOf: stagedURL)
+            if gifData.prefix(6) == Data("GIF87a".utf8) {
+                gifData.replaceSubrange(0..<6, with: Data("GIF89a".utf8))
+            }
+            try CaptureFileStore.writeGIF(gifData, to: destinationURL)
+
+            return ExportResult(
+                url: destinationURL,
+                frameCount: frameCount,
+                deduplicatedCount: deduplicatedCount,
+                duration: totalDuration,
+                pixelSize: finalPixelSize,
+                byteSize: Int64(gifData.count)
+            )
+        }
+
+        private func flush(image: CGImage, delay: TimeInterval) {
+            autoreleasepool {
+                let outputImage: CGImage
+                if options.includeLiquidGlassFrame,
+                   let framed = BeautifulExportCompositor.compose(cgImage: image, options: compositorOptions) {
+                    outputImage = framed
+                } else {
+                    outputImage = image
+                }
+                if frameCount == 0 {
+                    finalPixelSize = CGSize(width: outputImage.width, height: outputImage.height)
+                }
+                let safeDelay = GIFExporter.clampFrameDelay(delay)
+                totalDuration += safeDelay
+                let frameProperties: [CFString: Any] = [
+                    kCGImagePropertyGIFDictionary: [
+                        kCGImagePropertyGIFUnclampedDelayTime: safeDelay,
+                        kCGImagePropertyGIFDelayTime: safeDelay
+                    ]
+                ]
+                CGImageDestinationAddImage(destination, outputImage, frameProperties as CFDictionary)
+                frameCount += 1
+            }
+        }
+    }
+
+    nonisolated static func clampFrameDelay(_ duration: TimeInterval) -> TimeInterval {
+        guard duration.isFinite, duration > 0 else { return 0.02 }
+        return max(0.02, min(Options.maxSingleFrameDelay, duration))
+    }
+
+    // MARK: - Export from MOV (O(1) Streaming)
 
     static func export(
         from sourceURL: URL,
@@ -168,12 +295,87 @@ enum GIFExporter {
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> ExportResult {
         try Task.checkCancellation()
-        let frames = try await extractFrames(from: sourceURL, options: options) { extractProgress in
-            progress?(extractProgress * 0.5)
-        }
-        return try await export(frames: frames, to: destinationURL, options: options) { encodeProgress in
-            progress?(0.5 + encodeProgress * 0.5)
-        }
+        let asset = AVURLAsset(url: sourceURL)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        guard let track = tracks.first else { throw GIFExportError.noVideoTrack }
+
+        let totalDuration = max(0, CMTimeGetSeconds(try await asset.load(.duration)))
+        let start = max(0, options.trimStart ?? 0)
+        let end = min(totalDuration, options.trimEnd ?? totalDuration)
+        guard end > start else { throw GIFExportError.invalidTrimRange }
+
+        let transform = try await track.load(.preferredTransform)
+        let windowDuration = max(0.001, end - start)
+        let estimatedCount = max(1, Int((windowDuration * Double(options.fps.rawValue)).rounded(.up)) + 2)
+
+        return try await Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            let reader: AVAssetReader
+            do {
+                reader = try AVAssetReader(asset: asset)
+            } catch {
+                throw GIFExportError.unreadableVideo
+            }
+
+            let startCM = CMTime(seconds: start, preferredTimescale: 600)
+            let durationCM = CMTime(seconds: end - start, preferredTimescale: 600)
+            reader.timeRange = CMTimeRange(start: startCM, duration: durationCM)
+
+            let outputSettings: [String: Any] = [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            ]
+            let trackOutput = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
+            trackOutput.alwaysCopiesSampleData = false
+            guard reader.canAdd(trackOutput) else { throw GIFExportError.unreadableVideo }
+            reader.add(trackOutput)
+
+            guard reader.startReading() else { throw GIFExportError.unreadableVideo }
+
+            let stagedURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("glasscap-gif-\(UUID().uuidString).gif")
+            defer { try? FileManager.default.removeItem(at: stagedURL) }
+
+            let writer = try StreamingGIFWriter(
+                stagedURL: stagedURL,
+                estimatedFrameCount: estimatedCount,
+                options: options
+            )
+
+            let step = options.fps.frameDuration
+            var nextSampleTime = start
+
+            while reader.status == .reading {
+                if Task.isCancelled {
+                    reader.cancelReading()
+                    throw CancellationError()
+                }
+                var reachedEnd = false
+                try autoreleasepool {
+                    guard let sampleBuffer = trackOutput.copyNextSampleBuffer() else {
+                        reachedEnd = true
+                        return
+                    }
+                    let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+                    guard pts + 0.0001 >= nextSampleTime else { return }
+                    guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+                          let cgImage = GIFExporter.makeCGImage(from: pixelBuffer, transform: transform) else {
+                        return
+                    }
+                    try writer.append(image: cgImage, duration: step)
+                    nextSampleTime = max(nextSampleTime + step, pts + step * 0.5)
+                    progress?(min(0.95, max(0.0, (pts - start) / windowDuration * 0.95)))
+                }
+                if reachedEnd { break }
+            }
+
+            if reader.status == .failed {
+                throw reader.error ?? GIFExportError.unreadableVideo
+            }
+            try Task.checkCancellation()
+            let result = try writer.finish(to: destinationURL)
+            progress?(1.0)
+            return result
+        }.value
     }
 
     // MARK: - Export from Frame Sequence
@@ -188,179 +390,34 @@ enum GIFExporter {
             try Task.checkCancellation()
             guard !frames.isEmpty else { throw GIFExportError.noFramesExtracted }
 
-            let maxW = CGFloat(options.maxWidth.rawValue)
-            var keptFrames: [(image: CGImage, delay: TimeInterval)] = []
-            var deduplicatedCount = 0
-
-            for (index, frame) in frames.enumerated() {
-                try Task.checkCancellation()
-                let scaled = scaleDownIfNeeded(frame.image, maxWidth: maxW) ?? frame.image
-                let clampedDelay = max(0.02, frame.duration)
-
-                if options.deduplicateFrames,
-                   let last = keptFrames.last,
-                   framesAreNearlyEqual(last.image, scaled, threshold: options.deduplicationThreshold) {
-                    keptFrames[keptFrames.count - 1].delay += clampedDelay
-                    deduplicatedCount += 1
-                } else {
-                    keptFrames.append((image: scaled, delay: clampedDelay))
-                }
-                progress?(0.35 * Double(index + 1) / Double(frames.count))
-            }
-
-            guard !keptFrames.isEmpty else { throw GIFExportError.noFramesExtracted }
-
             let stagedURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("glasscap-gif-\(UUID().uuidString).gif")
             defer { try? FileManager.default.removeItem(at: stagedURL) }
 
-            guard let destination = CGImageDestinationCreateWithURL(
-                stagedURL as CFURL,
-                UTType.gif.identifier as CFString,
-                keptFrames.count,
-                nil
-            ) else {
-                throw GIFExportError.destinationCreationFailed
-            }
+            let writer = try StreamingGIFWriter(
+                stagedURL: stagedURL,
+                estimatedFrameCount: frames.count,
+                options: options
+            )
 
-            let fileProperties: [CFString: Any] = [
-                kCGImagePropertyGIFDictionary: [
-                    kCGImagePropertyGIFLoopCount: options.loopMode.rawValue
-                ]
-            ]
-            CGImageDestinationSetProperties(destination, fileProperties as CFDictionary)
-
-            var compositorOptions = BeautifulExportCompositor.Options()
-            compositorOptions.padding = options.glassFramePadding
-            compositorOptions.cornerRadius = options.glassFrameCornerRadius
-            compositorOptions.shadowRadius = 18
-            compositorOptions.shadowOpacity = 0.30
-
-            var finalPixelSize = CGSize(width: keptFrames[0].image.width, height: keptFrames[0].image.height)
-            var totalDuration: TimeInterval = 0
-
-            for (index, entry) in keptFrames.enumerated() {
+            for (index, frame) in frames.enumerated() {
                 try Task.checkCancellation()
-                let outputImage: CGImage
-                if options.includeLiquidGlassFrame,
-                   let framed = BeautifulExportCompositor.compose(cgImage: entry.image, options: compositorOptions) {
-                    outputImage = framed
-                } else {
-                    outputImage = entry.image
+                try autoreleasepool {
+                    try writer.append(image: frame.image, duration: frame.duration)
                 }
-                if index == 0 {
-                    finalPixelSize = CGSize(width: outputImage.width, height: outputImage.height)
-                }
-                totalDuration += entry.delay
-
-                let frameProperties: [CFString: Any] = [
-                    kCGImagePropertyGIFDictionary: [
-                        kCGImagePropertyGIFUnclampedDelayTime: entry.delay,
-                        kCGImagePropertyGIFDelayTime: entry.delay
-                    ]
-                ]
-                CGImageDestinationAddImage(destination, outputImage, frameProperties as CFDictionary)
-                progress?(0.35 + 0.60 * Double(index + 1) / Double(keptFrames.count))
-            }
-
-            guard CGImageDestinationFinalize(destination) else {
-                throw GIFExportError.destinationFinalizeFailed
+                progress?(0.92 * Double(index + 1) / Double(frames.count))
             }
 
             try Task.checkCancellation()
-            // ImageIO may emit a "GIF87a" header for opaque frames even when GIF89a
-            // delay/loop extensions are present; normalize to "GIF89a" for strict decoders.
-            var gifData = try Data(contentsOf: stagedURL)
-            if gifData.prefix(6) == Data("GIF87a".utf8) {
-                gifData.replaceSubrange(0..<6, with: Data("GIF89a".utf8))
-            }
-            try CaptureFileStore.writeGIF(gifData, to: destinationURL)
-            let byteSize = Int64(gifData.count)
+            let result = try writer.finish(to: destinationURL)
             progress?(1.0)
-
-            return ExportResult(
-                url: destinationURL,
-                frameCount: keptFrames.count,
-                deduplicatedCount: deduplicatedCount,
-                duration: totalDuration,
-                pixelSize: finalPixelSize,
-                byteSize: byteSize
-            )
+            return result
         }.value
-    }
-
-    // MARK: - Frame Extraction (AVAssetReader)
-
-    private static func extractFrames(
-        from sourceURL: URL,
-        options: Options,
-        progress: (@Sendable (Double) -> Void)?
-    ) async throws -> [InputFrame] {
-        let asset = AVURLAsset(url: sourceURL)
-        let tracks = try await asset.loadTracks(withMediaType: .video)
-        guard let track = tracks.first else { throw GIFExportError.noVideoTrack }
-
-        let totalDuration = max(0, CMTimeGetSeconds(try await asset.load(.duration)))
-        let start = max(0, options.trimStart ?? 0)
-        let end = min(totalDuration, options.trimEnd ?? totalDuration)
-        guard end > start else { throw GIFExportError.invalidTrimRange }
-
-        let transform = try await track.load(.preferredTransform)
-        let reader: AVAssetReader
-        do {
-            reader = try AVAssetReader(asset: asset)
-        } catch {
-            throw GIFExportError.unreadableVideo
-        }
-
-        let startCM = CMTime(seconds: start, preferredTimescale: 600)
-        let durationCM = CMTime(seconds: end - start, preferredTimescale: 600)
-        reader.timeRange = CMTimeRange(start: startCM, duration: durationCM)
-
-        let outputSettings: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-        ]
-        let trackOutput = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
-        trackOutput.alwaysCopiesSampleData = false
-        guard reader.canAdd(trackOutput) else { throw GIFExportError.unreadableVideo }
-        reader.add(trackOutput)
-
-        guard reader.startReading() else { throw GIFExportError.unreadableVideo }
-
-        let step = options.fps.frameDuration
-        let maxW = CGFloat(options.maxWidth.rawValue)
-        var nextSampleTime = start
-        var frames: [InputFrame] = []
-        let totalWindow = max(0.001, end - start)
-
-        while reader.status == .reading {
-            if Task.isCancelled {
-                reader.cancelReading()
-                throw CancellationError()
-            }
-            guard let sampleBuffer = trackOutput.copyNextSampleBuffer() else { break }
-            let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
-            guard pts + 0.0001 >= nextSampleTime else { continue }
-            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
-                  let cgImage = makeCGImage(from: pixelBuffer, transform: transform) else {
-                continue
-            }
-            let scaled = scaleDownIfNeeded(cgImage, maxWidth: maxW) ?? cgImage
-            frames.append(InputFrame(image: scaled, duration: step))
-            nextSampleTime = max(nextSampleTime + step, pts + step * 0.5)
-            progress?(min(1.0, max(0.0, (pts - start) / totalWindow)))
-        }
-
-        if reader.status == .failed {
-            throw reader.error ?? GIFExportError.unreadableVideo
-        }
-        guard !frames.isEmpty else { throw GIFExportError.noFramesExtracted }
-        return frames
     }
 
     // MARK: - CoreGraphics Helpers
 
-    private static func makeCGImage(from pixelBuffer: CVPixelBuffer, transform: CGAffineTransform) -> CGImage? {
+    nonisolated private static func makeCGImage(from pixelBuffer: CVPixelBuffer, transform: CGAffineTransform) -> CGImage? {
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
 
@@ -387,7 +444,7 @@ enum GIFExporter {
         return applyTransform(transform, to: rawImage) ?? rawImage
     }
 
-    private static func applyTransform(_ transform: CGAffineTransform, to image: CGImage) -> CGImage? {
+    nonisolated private static func applyTransform(_ transform: CGAffineTransform, to image: CGImage) -> CGImage? {
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         let transformedRect = rect.applying(transform)
         let outW = Int(abs(transformedRect.width).rounded())
@@ -405,7 +462,7 @@ enum GIFExporter {
         return ctx.makeImage()
     }
 
-    private static func scaleDownIfNeeded(_ image: CGImage, maxWidth: CGFloat) -> CGImage? {
+    nonisolated private static func scaleDownIfNeeded(_ image: CGImage, maxWidth: CGFloat) -> CGImage? {
         let srcW = CGFloat(image.width)
         let srcH = CGFloat(image.height)
         guard srcW > maxWidth, srcW > 0, srcH > 0 else { return nil }
@@ -424,7 +481,7 @@ enum GIFExporter {
     }
 
     /// Compares two identically sized frames using a fast RGBA stride sample.
-    static func framesAreNearlyEqual(_ lhs: CGImage, _ rhs: CGImage, threshold: Double = 0.002) -> Bool {
+    nonisolated static func framesAreNearlyEqual(_ lhs: CGImage, _ rhs: CGImage, threshold: Double = 0.002) -> Bool {
         guard lhs.width == rhs.width, lhs.height == rhs.height,
               lhs.width > 0, lhs.height > 0 else { return false }
 
@@ -444,7 +501,7 @@ enum GIFExporter {
         return normalizedDiff <= threshold
     }
 
-    private static func rgbaSampleBytes(for image: CGImage, size: Int) -> [UInt8]? {
+    nonisolated private static func rgbaSampleBytes(for image: CGImage, size: Int) -> [UInt8]? {
         var bytes = [UInt8](repeating: 0, count: size * size * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue

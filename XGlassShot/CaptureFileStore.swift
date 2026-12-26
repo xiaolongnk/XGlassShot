@@ -19,11 +19,11 @@ enum CaptureFileStore {
         try data.write(to: destination, options: .withoutOverwriting)
     }
 
-    static func writeGIF(_ data: Data, to destination: URL) throws {
+    nonisolated static func writeGIF(_ data: Data, to destination: URL) throws {
         try data.write(to: destination, options: .withoutOverwriting)
     }
 
-    static func writeGIF(from stagedURL: URL, to destination: URL) throws {
+    nonisolated static func writeGIF(from stagedURL: URL, to destination: URL) throws {
         let data = try Data(contentsOf: stagedURL, options: .mappedIfSafe)
         try writeGIF(data, to: destination)
     }

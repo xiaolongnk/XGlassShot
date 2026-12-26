@@ -161,6 +161,39 @@ final class GIFExporterTests: XCTestCase {
         XCTAssertTrue(CaptureHistory.isImage(gifURL))
     }
 
+    func testStreamingCoalescingCapsDelayAtTenSecondsAndGuardsInvalidDurations() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        XCTAssertEqual(GIFExporter.clampFrameDelay(.nan), 0.02, accuracy: 0.0001)
+        XCTAssertEqual(GIFExporter.clampFrameDelay(.infinity), 0.02, accuracy: 0.0001)
+        XCTAssertEqual(GIFExporter.clampFrameDelay(-1.5), 0.02, accuracy: 0.0001)
+        XCTAssertEqual(GIFExporter.clampFrameDelay(0), 0.02, accuracy: 0.0001)
+        XCTAssertEqual(GIFExporter.clampFrameDelay(25.0), 10.0, accuracy: 0.0001)
+
+        let frameA = try makeSolidCGImage(width: 160, height: 120, red: 0.2, green: 0.4, blue: 0.8)
+        let frames = (0..<150).map { _ in GIFExporter.InputFrame(image: frameA, duration: 0.1) }
+
+        var options = GIFExporter.Options()
+        options.deduplicateFrames = true
+        let gifURL = dir.appendingPathComponent("capped.gif")
+        let result = try await GIFExporter.export(frames: frames, to: gifURL, options: options)
+
+        XCTAssertEqual(result.frameCount, 1)
+        XCTAssertEqual(result.deduplicatedCount, 149)
+        XCTAssertLessThanOrEqual(result.duration, 10.0)
+        XCTAssertEqual(result.duration, 10.0, accuracy: 0.01)
+
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(gifURL as CFURL, nil))
+        let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        let gifDict = try XCTUnwrap(props[kCGImagePropertyGIFDictionary] as? [CFString: Any])
+        let delay = (gifDict[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+            ?? (gifDict[kCGImagePropertyGIFDelayTime] as? Double)
+            ?? 0
+        XCTAssertLessThanOrEqual(delay, 10.0)
+        XCTAssertGreaterThan(delay, 9.9)
+    }
+
     // MARK: - Helpers
 
     private func makeTempDir() throws -> URL {

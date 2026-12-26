@@ -4,19 +4,19 @@ import CoreGraphics
 @available(macOS 12.3, *)
 struct BeautifulExportCompositor {
 
-    struct Options {
+    nonisolated struct Options {
         var padding: CGFloat = 48
         var cornerRadius: CGFloat = 12
         var shadowRadius: CGFloat = 24
         var shadowOpacity: CGFloat = 0.35
         var backgroundStyle: BackgroundStyle = .gradient(.mesh1)
 
-        enum BackgroundStyle {
+        nonisolated enum BackgroundStyle {
             case gradient(GradientPreset)
             case solid(NSColor)
         }
 
-        enum GradientPreset: CaseIterable, Identifiable {
+        nonisolated enum GradientPreset: CaseIterable, Identifiable {
             case mesh1, mesh2, mesh3, mesh4, dark, light
             var id: Self { self }
             var label: String {
@@ -99,7 +99,7 @@ struct BeautifulExportCompositor {
         return ctx.makeImage()
     }
 
-    private static func drawGradient(in ctx: CGContext, rect: CGRect, colors: [NSColor]) {
+    nonisolated private static func drawGradient(in ctx: CGContext, rect: CGRect, colors: [NSColor]) {
         guard colors.count >= 2,
               let gradient = CGGradient(
                 colorsSpace: CGColorSpaceCreateDeviceRGB(),

@@ -291,6 +291,7 @@ private struct SegmentCaptureButton: View {
             }
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .disabled(isDisabled)
         .help(help)
         .onHover { isHovered = $0 }
@@ -326,6 +327,7 @@ private struct DisplayChooserMenu: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .focusEffectDisabled()
         .fixedSize()
         .disabled(isDisabled)
         .accessibilityLabel("Choose a display".localized)
@@ -378,6 +380,7 @@ private struct DocumentTitleControl: View {
             .background(Capsule().fill(isHovered ? palette.hoverBackground : Color.clear))
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .disabled(url == nil)
         .help(url == nil ? "Ready to capture".localized : "Click to copy file path".localized)
         .onHover { isHovered = $0 }
@@ -411,6 +414,7 @@ private struct ToolbarIconButton: View {
                 )
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .accessibilityLabel(help)
         .help(help)
         .onHover { isHovered = $0 }

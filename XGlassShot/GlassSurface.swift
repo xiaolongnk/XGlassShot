@@ -13,10 +13,7 @@ struct StudioPalette {
     }
 
     var windowBackground: Color {
-        if isDark {
-            return theme.isDark ? Color(hex: "1C1E26") : Color(hex: "1C1C1E")
-        }
-        return theme.pageBackground
+        theme.pageBackground(forDarkMode: isDark)
     }
 
     var surface: Color {
@@ -80,11 +77,11 @@ struct StudioPalette {
     }
 
     var accent: Color {
-        theme.accentColor
+        theme.accentColor(forDarkMode: isDark)
     }
 
     var accentSoft: Color {
-        theme.accentColor.opacity(isDark ? 0.20 : 0.13)
+        theme.accentColor(forDarkMode: isDark).opacity(isDark ? 0.22 : 0.13)
     }
 
     var coral: Color {
@@ -100,18 +97,19 @@ struct StudioPalette {
     }
 
     var beautifyGradient: LinearGradient {
-        theme.swatchGradient
+        theme.swatchGradient(forDarkMode: isDark)
     }
 }
 
 /// Calm native macOS window backdrop (`#F5F5F7` Light / `#1C1C1E` Dark).
 /// Keeps sheets and main window visually cohesive and distraction-free.
 struct GlassSurface: View {
+    @ObservedObject private var appearance = AppAppearance.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let palette = StudioPalette(colorScheme: colorScheme)
+        let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
         ZStack {
             palette.windowBackground
             if !reduceTransparency {

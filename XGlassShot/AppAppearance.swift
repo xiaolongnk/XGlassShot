@@ -37,13 +37,15 @@ final class AppAppearance: ObservableObject {
         switch mode {
         case .light: return .light
         case .dark: return .dark
-        case .system: return theme.isDark ? .dark : .light
+        case .system: return nil
         }
     }
 
     func selectTheme(_ newTheme: GlassTheme) {
         theme = newTheme
-        mode = newTheme.isDark ? .dark : .light
+        if newTheme.isDark && mode == .light {
+            mode = .dark
+        }
     }
     /// Changes the background tint, never the opacity of text or screenshot pixels.
     @Published var transparency: Double {
@@ -109,7 +111,7 @@ final class AppAppearance: ObservableObject {
     private func apply() {
         let application = NSApplication.shared
         switch mode {
-        case .system: application.appearance = NSAppearance(named: theme.nativeAppearance)
+        case .system: application.appearance = nil
         case .light: application.appearance = NSAppearance(named: .aqua)
         case .dark: application.appearance = NSAppearance(named: .darkAqua)
         }

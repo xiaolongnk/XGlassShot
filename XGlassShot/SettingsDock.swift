@@ -14,7 +14,7 @@ struct SettingsDock: View {
     @State private var isChoosingDirectory = false
 
     var body: some View {
-        let palette = StudioPalette(colorScheme: colorScheme)
+        let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
         VStack(spacing: 12) {
             Text("Settings".localized)
                 .font(.system(size: 14, weight: .semibold))
@@ -95,6 +95,7 @@ struct SettingsDock: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .focusEffectDisabled()
                 .accessibilityLabel(tabTitle(tab).localized)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }

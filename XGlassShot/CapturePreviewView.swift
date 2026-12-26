@@ -578,6 +578,7 @@ private struct PillActionButton: View {
             .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .help(help)
         .accessibilityLabel(title ?? help)
         .onHover { isHovered = $0 }
@@ -675,6 +676,7 @@ private struct SidebarHistoryCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .help(entry.url.lastPathComponent)
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.14), value: isHovered)

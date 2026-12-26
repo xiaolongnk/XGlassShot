@@ -44,7 +44,7 @@ enum GlassTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Exact primary hex pair matching the Ontide palette spec.
+    /// Exact primary hex pair matching the Ontide palette spec (Light Mode).
     var swatchHexes: (start: String, end: String) {
         switch self {
         case .morningPeach: return ("FFD8BE", "FFB5A7")
@@ -56,9 +56,46 @@ enum GlassTheme: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Rich jewel-toned swatch hex pair for the toolbar pill in Dark Mode.
+    var darkSwatchHexes: (start: String, end: String) {
+        switch self {
+        case .morningPeach: return ("B56352", "7D3E33")
+        case .mistBlue: return ("4D8AC4", "2C5785")
+        case .sunsetGlow: return ("C47A4B", "854728")
+        case .emeraldDew: return ("44946C", "285E44")
+        case .lavenderHaze: return ("7E6BB5", "4E3E7D")
+        case .warmInk: return ("3B4052", "1C1E26")
+        }
+    }
+
+    /// Calm, low-glare dark studio stage gradient hex pair for Dark Mode.
+    var darkStageHexes: (start: String, end: String) {
+        switch self {
+        case .morningPeach: return ("271C19", "36221D")
+        case .mistBlue: return ("162130", "1D2E44")
+        case .sunsetGlow: return ("2A1D16", "3A241A")
+        case .emeraldDew: return ("15241D", "1C3227")
+        case .lavenderHaze: return ("211C30", "2C2442")
+        case .warmInk: return ("1C1E26", "2A2D3A")
+        }
+    }
+
+    func swatchHexes(forDarkMode isDarkMode: Bool) -> (start: String, end: String) {
+        isDarkMode ? darkSwatchHexes : swatchHexes
+    }
+
+    func stageHexes(forDarkMode isDarkMode: Bool) -> (start: String, end: String) {
+        isDarkMode ? darkStageHexes : swatchHexes
+    }
+
     var swatchGradient: LinearGradient {
-        LinearGradient(
-            colors: [Color(hex: swatchHexes.start), Color(hex: swatchHexes.end)],
+        swatchGradient(forDarkMode: false)
+    }
+
+    func swatchGradient(forDarkMode isDarkMode: Bool) -> LinearGradient {
+        let hexes = swatchHexes(forDarkMode: isDarkMode)
+        return LinearGradient(
+            colors: [Color(hex: hexes.start), Color(hex: hexes.end)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -94,6 +131,21 @@ enum GlassTheme: String, CaseIterable, Identifiable {
         }
     }
 
+    var darkPageBackground: Color {
+        switch self {
+        case .morningPeach: return Color(hex: "1B1514")
+        case .mistBlue: return Color(hex: "121821")
+        case .sunsetGlow: return Color(hex: "1C1511")
+        case .emeraldDew: return Color(hex: "111A15")
+        case .lavenderHaze: return Color(hex: "171520")
+        case .warmInk: return Color(hex: "1C1E26")
+        }
+    }
+
+    func pageBackground(forDarkMode isDarkMode: Bool) -> Color {
+        isDarkMode ? darkPageBackground : pageBackground
+    }
+
     var baseColors: [Color] {
         [Color(hex: swatchHexes.start), Color(hex: swatchHexes.end)]
     }
@@ -111,6 +163,21 @@ enum GlassTheme: String, CaseIterable, Identifiable {
         case .lavenderHaze: return Color(hex: "7357B8")
         case .warmInk: return Color(hex: "8AB4F8")
         }
+    }
+
+    var darkAccentColor: Color {
+        switch self {
+        case .morningPeach: return Color(hex: "F29F85")
+        case .mistBlue: return Color(hex: "7CC4FA")
+        case .sunsetGlow: return Color(hex: "FFB088")
+        case .emeraldDew: return Color(hex: "6EE7B7")
+        case .lavenderHaze: return Color(hex: "C4B5FD")
+        case .warmInk: return Color(hex: "8AB4F8")
+        }
+    }
+
+    func accentColor(forDarkMode isDarkMode: Bool) -> Color {
+        isDarkMode ? darkAccentColor : accentColor
     }
 
     var blobs: [Blob] {
@@ -319,12 +386,14 @@ struct OntideStageSurface: View {
     let isDark: Bool
 
     var body: some View {
+        let stage = theme.stageHexes(forDarkMode: isDark)
+        let accent = theme.accentColor(forDarkMode: isDark)
         ZStack {
-            // Subtle luminous theme wash
+            // Subtle luminous theme wash (calm deep studio wash in Dark Mode)
             LinearGradient(
                 colors: [
-                    Color(hex: theme.swatchHexes.start).opacity(isDark ? 0.96 : 0.42),
-                    Color(hex: theme.swatchHexes.end).opacity(isDark ? 0.96 : 0.34)
+                    Color(hex: stage.start).opacity(isDark ? 0.96 : 0.42),
+                    Color(hex: stage.end).opacity(isDark ? 0.96 : 0.34)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -333,7 +402,7 @@ struct OntideStageSurface: View {
             // Soft radial studio spotlight
             RadialGradient(
                 colors: [
-                    (isDark ? Color.white.opacity(0.07) : Color.white.opacity(0.58)),
+                    (isDark ? accent.opacity(0.09) : Color.white.opacity(0.58)),
                     Color.clear
                 ],
                 center: .center,
@@ -369,14 +438,14 @@ struct GlassThemePillBar: View {
                     }
                 } label: {
                     Circle()
-                        .fill(option.swatchGradient)
+                        .fill(option.swatchGradient(forDarkMode: palette.isDark))
                         .frame(width: 14, height: 14)
                         .overlay(
                             Circle()
                                 .strokeBorder(
                                     selected
                                         ? palette.textPrimary
-                                        : (option.isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.14)),
+                                        : (palette.isDark || option.isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.14)),
                                     lineWidth: selected ? 1.8 : 0.75
                                 )
                         )

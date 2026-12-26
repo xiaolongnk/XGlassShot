@@ -6,6 +6,27 @@ import Combine
 
 // MARK: - Recording Mode
 
+enum RecordingFormat: String, CaseIterable, Identifiable {
+    case mov = "mov"
+    case gif = "gif"
+
+    var id: Self { self }
+
+    var shortTitle: String {
+        switch self {
+        case .mov: return "MOV"
+        case .gif: return "GIF"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .mov: return "MOV"
+        case .gif: return "GIF (Auto-Export)".localized
+        }
+    }
+}
+
 enum CaptureQuality: String, CaseIterable {
     case low = "efficiency"      // 1x scale, lower bitrate - optimized for size
     case high = "highQuality"    // 2x scale (Retina), higher bitrate - full quality
@@ -104,6 +125,11 @@ final class ShortcutsManager: ObservableObject {
             if !isRestoringPreferences && captureQuality != oldValue { showQualityFeedback() }
         }
     }
+    @Published var recordingFormat: RecordingFormat = .mov {
+        didSet {
+            UserDefaults.standard.set(recordingFormat.rawValue, forKey: "recordingFormat")
+        }
+    }
 
     private var feedbackWindow: NSWindow?
     private var feedbackTask: Task<Void, Never>?
@@ -118,6 +144,10 @@ final class ShortcutsManager: ObservableObject {
         // Load saved prefix
         if let savedPrefix = UserDefaults.standard.string(forKey: "currentPrefix") {
             currentPrefix = savedPrefix
+        }
+        if let savedFormat = UserDefaults.standard.string(forKey: "recordingFormat"),
+           let format = RecordingFormat(rawValue: savedFormat) {
+            recordingFormat = format
         }
         setupDefaultShortcuts()
         refreshShortcutBindings()

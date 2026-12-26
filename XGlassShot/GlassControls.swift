@@ -16,7 +16,7 @@ struct GlassPressButtonStyle: ButtonStyle {
 
 enum GlassIcon {
     case capture, copy, link, ocr, sparkle, folder, trash, ellipsis
-    case chevronLeft, chevronRight, chevronDown, gear, play
+    case chevronLeft, chevronRight, chevronDown, gear, play, gif
 
     var isFilled: Bool { self == .ellipsis }
 }
@@ -139,7 +139,7 @@ struct GlassIconShape: Shape {
             p.addLine(to: CGPoint(x: 15, y: 12))
             p.addLine(to: CGPoint(x: 9, y: 6))
 
-        case .chevronDown, .link, .gear, .play:
+        case .chevronDown, .link, .gear, .play, .gif:
             break
         }
         let scale = min(rect.width, rect.height) / 24
@@ -169,6 +169,9 @@ struct GlassIconView: View {
             case .play:
                 Image(systemName: "play.fill")
                     .font(.system(size: size * 0.82, weight: .semibold))
+            case .gif:
+                Image(systemName: "sparkles.rectangle.stack")
+                    .font(.system(size: size * 0.88, weight: .medium))
             default:
                 if icon.isFilled {
                     GlassIconShape(icon: icon).fill(style: FillStyle())

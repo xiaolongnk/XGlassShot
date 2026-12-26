@@ -162,6 +162,10 @@ final class StorageManager: ObservableObject {
         CaptureFileStore.filename(prefix: prefix, extension: "mov")
     }
 
+    func generateGIFFilename(prefix: String = "") -> String {
+        CaptureFileStore.filename(prefix: prefix, extension: "gif")
+    }
+
     @AppStorage("pendingRecordingPath") private var pendingRecordingPath = ""
     var pendingRecordingURL: URL? {
         guard !pendingRecordingPath.isEmpty,
@@ -284,6 +288,36 @@ final class StorageManager: ObservableObject {
         
         // Fallback or explicit "always ask": Show Panel
         return try await saveRecordingWithPanel(from: tempURL, filename: filename)
+    }
+
+    /// Save exported GIF file to default directory or prompt user.
+    func saveGIF(from stagedURL: URL, prefix: String = "") async throws -> URL {
+        let filename = generateGIFFilename(prefix: prefix)
+
+        if let (directory, releaseAccess) = getTargetDirectory() {
+            defer {
+                if releaseAccess {
+                    directory.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            let destinationURL = directory.appendingPathComponent(filename)
+            do {
+                try CaptureFileStore.writeGIF(from: stagedURL, to: destinationURL)
+                updateLastCapture(url: destinationURL)
+                playCaptureConfirmation()
+                return destinationURL
+            } catch {
+                print("Silent save GIF failed: \(error)")
+            }
+        }
+
+        let data = try Data(contentsOf: stagedURL, options: .mappedIfSafe)
+        return try await saveWithPanel(data: data, filename: filename, fileType: .gif)
+    }
+
+    func cleanupRecoveryRecording(at url: URL) {
+        recordingSaved(from: url)
     }
 
     private func saveWithPanel(data: Data, filename: String, fileType: UTType) async throws -> URL {
@@ -448,7 +482,7 @@ final class StorageManager: ObservableObject {
         lastCaptureThumbnail = nil
         Task {
             let thumbnail: NSImage?
-            if ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased()) {
+            if CaptureHistory.isImage(url) {
                 let image = await Task.detached(priority: .userInitiated) { CaptureThumbnail.image(at: url) }.value
                 thumbnail = image.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
             } else {

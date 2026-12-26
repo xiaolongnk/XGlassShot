@@ -72,6 +72,19 @@ struct PreferencesPopover: View {
                 .help(AppShortcut.toggleQuality.hint)
             }
 
+            popRow(theme: theme, title: "Record Format".localized) {
+                Menu {
+                    ForEach(RecordingFormat.allCases) { format in
+                        Button(format.title) { shortcuts.recordingFormat = format }
+                    }
+                } label: {
+                    GlassChipLabel(text: shortcuts.recordingFormat.shortTitle + " ▾")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+
             popRow(theme: theme, title: "Global Shortcut".localized) {
                 GlassChipButton(text: shortcutText, help: "Keyboard shortcuts".localized) {
                     isPresented = false

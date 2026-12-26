@@ -261,6 +261,16 @@ final class ClipboardRegisterManager: ObservableObject {
     }
 
     private func writeImage(at url: URL, to pasteboard: NSPasteboard) -> Bool {
+        if CaptureHistory.isGIF(url) {
+            guard let gifData = try? Data(contentsOf: url), !gifData.isEmpty else { return false }
+            pasteboard.clearContents()
+            pasteboard.writeObjects([url as NSURL])
+            pasteboard.setData(gifData, forType: NSPasteboard.PasteboardType("com.compuserve.gif"))
+            if let image = NSImage(data: gifData), image.isValid, let tiff = image.tiffRepresentation {
+                pasteboard.setData(tiff, forType: .tiff)
+            }
+            return true
+        }
         guard let image = NSImage(contentsOf: url), image.isValid else { return false }
         pasteboard.clearContents()
         return pasteboard.writeObjects([image])

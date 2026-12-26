@@ -21,6 +21,7 @@ struct CapturePreviewView: View {
         let url: URL
     }
     @State private var beautifulExport: ExportRequest?
+    @State private var gifExport: ExportRequest?
     @State private var showOCRPopover = false
     @State private var isBeautified = false
     @State private var isTrashing = false
@@ -34,7 +35,11 @@ struct CapturePreviewView: View {
     }
     private var isImage: Bool {
         guard let url = displayedURL else { return false }
-        return ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased())
+        return CaptureHistory.isImage(url)
+    }
+    private var isGIF: Bool {
+        guard let url = displayedURL else { return false }
+        return CaptureHistory.isGIF(url)
     }
     private var historyEntries: [CaptureHistoryEntry] { historyManager.history.entries }
 
@@ -85,6 +90,11 @@ struct CapturePreviewView: View {
                 }.padding(24)
             }
         }
+        .sheet(item: $gifExport) { request in
+            GIFExportView(sourceURL: request.url) { exportedURL in
+                toast.show("GIF Exported".localized + " · " + exportedURL.lastPathComponent)
+            }
+        }
         .task(id: stripRequestURLs) {
             for url in stripRequestURLs {
                 historyManager.requestHistoryThumbnail(for: url)
@@ -110,8 +120,15 @@ struct CapturePreviewView: View {
         let previewWidth = min(contentWidth, 570)
 
         ZStack {
-            if let image = previewThumbnail {
+            if isGIF, let url = displayedURL {
+                gifPreview(url: url, theme: theme)
+                    .accessibilityLabel("Capture preview".localized)
+            } else if let image = previewThumbnail {
                 previewImage(image)
+                    .onDrag {
+                        guard let url = displayedURL else { return NSItemProvider() }
+                        return NSItemProvider(contentsOf: url) ?? NSItemProvider()
+                    }
                     .accessibilityLabel("Capture preview".localized)
             } else if isLoadingPreview {
                 ProgressView().controlSize(.small)
@@ -122,6 +139,52 @@ struct CapturePreviewView: View {
         .frame(width: previewWidth, height: contentHeight)
         .frame(width: size.width, height: size.height)
         .offset(y: (top - bottom) / 2)
+    }
+
+    private func gifPreview(url: URL, theme: GlassTheme) -> some View {
+        let sizeText = fileSizeString(for: url)
+        return ZStack(alignment: .topLeading) {
+            AnimatedGIFView(url: url)
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.65), lineWidth: 1)
+                )
+                .compositingGroup()
+                .shadow(color: Color(hex: "0f172a").opacity(0.22), radius: 32, y: 26)
+                .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+
+            HStack(spacing: 5) {
+                Text("GIF")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                if let sizeText {
+                    Text("·")
+                        .opacity(0.6)
+                    Text(sizeText)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                }
+            }
+            .foregroundStyle(theme.textPrimary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                GlassSurfaceBackground(
+                    shape: Capsule(),
+                    fill: theme.glassDock,
+                    border: theme.glassBorder,
+                    specularTop: theme.glassSpecularTop,
+                    specularBottom: theme.glassSpecularBottom,
+                    frosted: true
+                )
+            )
+            .padding(10)
+        }
+    }
+
+    private func fileSizeString(for url: URL) -> String? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let bytes = (attrs[.size] as? NSNumber)?.int64Value else { return nil }
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
     @ViewBuilder
@@ -274,9 +337,13 @@ struct CapturePreviewView: View {
     private func dock(theme: GlassTheme, compact: Bool) -> some View {
         let url = displayedURL
         let showRecordingPrimary = url != nil && !isImage
-        let primaryTitle = showRecordingPrimary ? "Open recording".localized : "Copy".localized
+        let primaryTitle = showRecordingPrimary
+            ? "Open recording".localized
+            : (isGIF ? "Copy GIF".localized : "Copy".localized)
         let primaryIcon: GlassIcon = showRecordingPrimary ? .play : .copy
-        let primaryHelp = showRecordingPrimary ? "Open recording".localized : "Copy image".localized
+        let primaryHelp = showRecordingPrimary
+            ? "Open recording".localized
+            : (isGIF ? "Copy GIF".localized : "Copy image".localized)
 
         return HStack(spacing: 4) {
             GlassDockButton(kind: .primary, help: primaryHelp, action: {
@@ -293,7 +360,18 @@ struct CapturePreviewView: View {
                     }
                 }
             }
-            .disabled(url == nil || (isImage && previewThumbnail == nil))
+            .disabled(url == nil || (isImage && !isGIF && previewThumbnail == nil))
+
+            if showRecordingPrimary, let url {
+                GlassDockButton(kind: .normal, help: "Export GIF".localized, action: {
+                    gifExport = ExportRequest(url: url)
+                }) {
+                    HStack(spacing: 6) {
+                        GlassIconView(icon: .gif, size: 15)
+                        Text("Export GIF".localized)
+                    }
+                }
+            }
 
             GlassDockButton(kind: .normal, help: "Copy Path".localized, action: {
                 guard let url else { return }
@@ -322,7 +400,7 @@ struct CapturePreviewView: View {
             .disabled(url == nil || isExtracting)
             .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) { ocrPopoverContent }
 
-            if isImage, let url {
+            if isImage && !isGIF, let url {
                 GlassDockButton(kind: isBeautified ? .active : .normal,
                                 help: "Beautify".localized,
                                 action: {
@@ -382,7 +460,7 @@ struct CapturePreviewView: View {
 
     private func copyImage(at url: URL) {
         guard historyManager.copyImage(at: url) else { return }
-        toast.show("Image copied".localized + " (⌘C)")
+        toast.show((CaptureHistory.isGIF(url) ? "GIF copied".localized : "Image copied".localized) + " (⌘C)")
     }
 
     private func copyPath(at url: URL) {
@@ -548,5 +626,33 @@ private struct FilmstripThumb: View {
         let gradients = theme.placeholderGradients
         let index = abs(entry.url.path.hashValue) % gradients.count
         return gradients[index]
+    }
+}
+
+private struct AnimatedGIFView: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> NSImageView {
+        let view = NSImageView()
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.animates = true
+        view.canDrawSubviewsIntoLayer = true
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSImageView, context: Context) {
+        if context.coordinator.loadedURL != url {
+            context.coordinator.loadedURL = url
+            nsView.image = NSImage(contentsOf: url)
+        }
+        nsView.animates = true
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var loadedURL: URL?
     }
 }

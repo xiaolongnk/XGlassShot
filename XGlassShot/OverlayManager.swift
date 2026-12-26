@@ -153,9 +153,21 @@ final class OverlayManager: ObservableObject {
         }
         do {
             let tempURL = try await ScreenRecorder.shared.stopRecording()
-            let url = try await StorageManager.shared.saveRecording(from: tempURL, prefix: ShortcutsManager.shared.currentPrefix)
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.writeObjects([url as NSURL])
+            let prefix = ShortcutsManager.shared.currentPrefix
+            if ShortcutsManager.shared.recordingFormat == .gif {
+                let stagedGIFURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("glasscap-auto-\(UUID().uuidString).gif")
+                defer { try? FileManager.default.removeItem(at: stagedGIFURL) }
+                let gifOptions = GIFExporter.Options.loadFromDefaults()
+                _ = try await GIFExporter.export(from: tempURL, to: stagedGIFURL, options: gifOptions)
+                let gifURL = try await StorageManager.shared.saveGIF(from: stagedGIFURL, prefix: prefix)
+                StorageManager.shared.cleanupRecoveryRecording(at: tempURL)
+                ClipboardRegisterManager.shared.copyImage(at: gifURL)
+            } else {
+                let url = try await StorageManager.shared.saveRecording(from: tempURL, prefix: prefix)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects([url as NSURL])
+            }
             if let interruption {
                 reportFailure(interruption, detail: "Recording was interrupted. The captured portion was saved.".localized)
             }

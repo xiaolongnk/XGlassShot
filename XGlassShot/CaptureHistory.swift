@@ -17,7 +17,11 @@ nonisolated struct CaptureHistory: Codable, Equatable, Sendable {
     }
 
     static func isImage(_ url: URL) -> Bool {
-        ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased())
+        ["png", "jpg", "jpeg", "gif"].contains(url.pathExtension.lowercased())
+    }
+
+    static func isGIF(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "gif"
     }
 
     mutating func merge(_ incoming: [CaptureHistoryEntry]) {
@@ -59,7 +63,7 @@ nonisolated struct CaptureHistory: Codable, Equatable, Sendable {
         let keys: Set<URLResourceKey> = [.creationDateKey, .isRegularFileKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory,
             includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else { return [] }
-        let pattern = #"(?:^|_)\d{8}-\d{6}-\d{3}-[A-Fa-f0-9]{8}\.(png|jpe?g)$"#
+        let pattern = #"(?:^|_)\d{8}-\d{6}-\d{3}-[A-Fa-f0-9]{8}\.(png|jpe?g|gif)$"#
         return files.compactMap { url in
             guard url.lastPathComponent.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil,
                   let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { return nil }

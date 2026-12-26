@@ -49,8 +49,12 @@ struct BeautifulExportCompositor {
     }
 
     static func compose(image: NSImage, options: Options) -> NSImage? {
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let result = compose(cgImage: cgImage, options: options) else { return nil }
+        return NSImage(cgImage: result, size: NSSize(width: result.width, height: result.height))
+    }
 
+    nonisolated static func compose(cgImage: CGImage, options: Options) -> CGImage? {
         let srcW = CGFloat(cgImage.width)
         let srcH = CGFloat(cgImage.height)
         let pad = options.padding
@@ -92,8 +96,7 @@ struct BeautifulExportCompositor {
         ctx.draw(cgImage, in: imageRect)
         ctx.restoreGState()
 
-        guard let result = ctx.makeImage() else { return nil }
-        return NSImage(cgImage: result, size: NSSize(width: canvasW, height: canvasH))
+        return ctx.makeImage()
     }
 
     private static func drawGradient(in ctx: CGContext, rect: CGRect, colors: [NSColor]) {

@@ -215,6 +215,16 @@ struct SettingsDock: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
             Divider()
+            SettingsRow("Record Format".localized) {
+                Picker("Record Format".localized, selection: $shortcutsManager.recordingFormat) {
+                    ForEach(RecordingFormat.allCases) { format in
+                        Text(format.title).tag(format)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            Divider()
             SettingsRow("Capture sound".localized) {
                 Toggle("Capture sound".localized, isOn: $storageManager.playCaptureSound)
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)

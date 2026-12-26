@@ -486,4 +486,42 @@ struct BeautifulExportCompositor {
             intent: .defaultIntent
         )
     }
+
+    /// Returns the backing CGImage pixel dimensions (matching `compose` padding units),
+    /// falling back to `image.size` when no CGImage representation is available.
+    static func pixelSize(of image: NSImage) -> CGSize {
+        if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            return CGSize(width: cgImage.width, height: cgImage.height)
+        }
+        return image.size
+    }
+
+    /// Maps a drag rectangle in the preview canvas view into normalized [0, 1] coordinates
+    /// relative to the inner screenshot using pixel-space dimensions matching `compose`.
+    nonisolated static func mapCanvasRectToImageNormalized(
+        _ rectInView: CGRect,
+        canvasImageFrame: CGRect,
+        sourcePixelSize: CGSize,
+        padding: CGFloat
+    ) -> CGRect? {
+        let totalW = sourcePixelSize.width + padding * 2
+        let totalH = sourcePixelSize.height + padding * 2
+        guard totalW > 0, totalH > 0, canvasImageFrame.width > 0, canvasImageFrame.height > 0 else { return nil }
+
+        let innerFrame = CGRect(
+            x: canvasImageFrame.minX + (padding / totalW) * canvasImageFrame.width,
+            y: canvasImageFrame.minY + (padding / totalH) * canvasImageFrame.height,
+            width: (sourcePixelSize.width / totalW) * canvasImageFrame.width,
+            height: (sourcePixelSize.height / totalH) * canvasImageFrame.height
+        )
+        let clipped = rectInView.intersection(innerFrame)
+        guard !clipped.isNull, clipped.width > 6, clipped.height > 6 else { return nil }
+
+        return CGRect(
+            x: (clipped.minX - innerFrame.minX) / innerFrame.width,
+            y: (clipped.minY - innerFrame.minY) / innerFrame.height,
+            width: clipped.width / innerFrame.width,
+            height: clipped.height / innerFrame.height
+        )
+    }
 }

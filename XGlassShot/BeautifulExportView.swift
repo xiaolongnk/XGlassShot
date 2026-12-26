@@ -307,10 +307,11 @@ struct BeautifulExportView: View {
                                 width: abs(value.location.x - value.startLocation.x),
                                 height: abs(value.location.y - value.startLocation.y)
                             )
-                            if let norm = mapCanvasRectToImageNormalized(
+                            let sourcePixelSize = BeautifulExportCompositor.pixelSize(of: sourceImage)
+                            if let norm = BeautifulExportCompositor.mapCanvasRectToImageNormalized(
                                 rawRect,
                                 canvasImageFrame: imgFrame,
-                                sourceSize: sourceImage.size,
+                                sourcePixelSize: sourcePixelSize,
                                 padding: options.padding
                             ) {
                                 options.blurRegions.append(
@@ -368,33 +369,6 @@ struct BeautifulExportView: View {
         }
         let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
         return CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
-    }
-
-    private func mapCanvasRectToImageNormalized(
-        _ rectInView: CGRect,
-        canvasImageFrame: CGRect,
-        sourceSize: NSSize,
-        padding: CGFloat
-    ) -> CGRect? {
-        let totalW = sourceSize.width + padding * 2
-        let totalH = sourceSize.height + padding * 2
-        guard totalW > 0, totalH > 0, canvasImageFrame.width > 0, canvasImageFrame.height > 0 else { return nil }
-
-        let innerFrame = CGRect(
-            x: canvasImageFrame.minX + (padding / totalW) * canvasImageFrame.width,
-            y: canvasImageFrame.minY + (padding / totalH) * canvasImageFrame.height,
-            width: (sourceSize.width / totalW) * canvasImageFrame.width,
-            height: (sourceSize.height / totalH) * canvasImageFrame.height
-        )
-        let clipped = rectInView.intersection(innerFrame)
-        guard !clipped.isNull, clipped.width > 6, clipped.height > 6 else { return nil }
-
-        return CGRect(
-            x: (clipped.minX - innerFrame.minX) / innerFrame.width,
-            y: (clipped.minY - innerFrame.minY) / innerFrame.height,
-            width: clipped.width / innerFrame.width,
-            height: clipped.height / innerFrame.height
-        )
     }
 
     private func encodeImage(_ image: NSImage, as type: UTType) -> Data? {

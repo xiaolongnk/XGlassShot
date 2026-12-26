@@ -138,4 +138,70 @@ final class LocalFeatureTests: XCTestCase {
             XCTAssertLessThan(abs(outCorner.redComponent - origCorner.redComponent), 0.02)
         }
     }
+
+    @MainActor
+    func testRetina2xPrivacyBlurCoordinateMappingMatchesCompositorPixels() throws {
+        // Create a 2x Retina NSImage: 1000x600 points backed by 2000x1200 CGImage pixels
+        let pixelW = 2000
+        let pixelH = 1200
+        let pointSize = NSSize(width: 1000, height: 600)
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixelW,
+            pixelsHigh: pixelH,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            XCTFail("Failed to allocate 2x bitmap")
+            return
+        }
+        rep.size = pointSize
+        let retinaImage = NSImage(size: pointSize)
+        retinaImage.addRepresentation(rep)
+
+        let sourcePixelSize = BeautifulExportCompositor.pixelSize(of: retinaImage)
+        XCTAssertEqual(sourcePixelSize.width, CGFloat(pixelW), accuracy: 0.5)
+        XCTAssertEqual(sourcePixelSize.height, CGFloat(pixelH), accuracy: 0.5)
+
+        var options = BeautifulExportCompositor.Options()
+        options.padding = 96
+        let composited = try XCTUnwrap(BeautifulExportCompositor.compose(image: retinaImage, options: options))
+
+        // Compositor operates in pixels: total = (2000 + 192, 1200 + 192) = (2192, 1392)
+        XCTAssertEqual(composited.size.width, 2192, accuracy: 0.5)
+        XCTAssertEqual(composited.size.height, 1392, accuracy: 0.5)
+
+        // Simulate preview canvas fitting composited image at 0.25x scale -> (548, 348)
+        let canvasFrame = CGRect(x: 0, y: 0, width: composited.size.width * 0.25, height: composited.size.height * 0.25)
+        let padInCanvas = options.padding * 0.25
+        let innerWInCanvas = CGFloat(pixelW) * 0.25
+        let innerHInCanvas = CGFloat(pixelH) * 0.25
+
+        // Drag a rect covering exact normalized [0.2, 0.3, 0.4, 0.5] of the inner screenshot
+        let dragRect = CGRect(
+            x: padInCanvas + 0.2 * innerWInCanvas,
+            y: padInCanvas + 0.3 * innerHInCanvas,
+            width: 0.4 * innerWInCanvas,
+            height: 0.5 * innerHInCanvas
+        )
+
+        let norm = try XCTUnwrap(
+            BeautifulExportCompositor.mapCanvasRectToImageNormalized(
+                dragRect,
+                canvasImageFrame: canvasFrame,
+                sourcePixelSize: sourcePixelSize,
+                padding: options.padding
+            )
+        )
+
+        XCTAssertEqual(norm.origin.x, 0.2, accuracy: 0.001)
+        XCTAssertEqual(norm.origin.y, 0.3, accuracy: 0.001)
+        XCTAssertEqual(norm.size.width, 0.4, accuracy: 0.001)
+        XCTAssertEqual(norm.size.height, 0.5, accuracy: 0.001)
+    }
 }

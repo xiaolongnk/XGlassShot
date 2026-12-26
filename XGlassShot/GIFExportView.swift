@@ -7,6 +7,7 @@ struct GIFExportView: View {
     var onExported: ((URL) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var appearance = AppAppearance.shared
     @ObservedObject private var localization = LocalizationManager.shared
 
@@ -48,50 +49,106 @@ struct GIFExportView: View {
     }
 
     var body: some View {
-        let theme = appearance.theme
+        let palette = StudioPalette(colorScheme: colorScheme)
         VStack(spacing: 0) {
-            header(theme: theme)
-            Divider().opacity(0.25)
+            header(palette: palette)
+            Rectangle().fill(palette.hairline).frame(height: 1)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
                     if isLoadingMetadata {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text("Loading video…".localized)
                                 .font(.system(size: 12))
-                                .foregroundStyle(theme.textSecondary)
+                                .foregroundStyle(palette.textSecondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, 24)
+                        .padding(.vertical, 28)
                     } else if let metadataError {
                         Text(metadataError)
                             .font(.system(size: 12))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(palette.coral)
                     } else {
-                        presetControls(theme: theme)
-                        trimControls(theme: theme)
-                        frameAndEstimateSection(theme: theme)
+                        VStack(spacing: 0) {
+                            inlineRow(title: "Frame Rate".localized, palette: palette) {
+                                Picker("Frame Rate".localized, selection: $options.fps) {
+                                    ForEach(GIFExporter.FPS.allCases) { fps in
+                                        Text(fps.title).tag(fps)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .frame(width: 190)
+                            }
+                            Divider()
+                            inlineRow(title: "Max Width".localized, palette: palette) {
+                                Picker("Max Width".localized, selection: $options.maxWidth) {
+                                    ForEach(GIFExporter.MaxWidth.allCases) { width in
+                                        Text(width.title).tag(width)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .frame(width: 190)
+                            }
+                            Divider()
+                            inlineRow(title: "Loop".localized, palette: palette) {
+                                Picker("Loop".localized, selection: $options.loopMode) {
+                                    Text("Infinite".localized).tag(GIFExporter.LoopMode.infinite)
+                                    Text("Play Once".localized).tag(GIFExporter.LoopMode.once)
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .frame(width: 190)
+                            }
+                            Divider()
+                            Toggle(isOn: $options.includeLiquidGlassFrame) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Liquid Glass Frame".localized)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(palette.textPrimary)
+                                    Text("Rounded corners, soft shadow & gradient backdrop".localized)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(palette.textTertiary)
+                                }
+                            }
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .padding(.vertical, 10)
+                        }
+                        .padding(.horizontal, 14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(palette.surface)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(palette.hairline, lineWidth: 1)
+                                )
+                        )
+                        .disabled(isExporting)
+
+                        trimControls(palette: palette)
                     }
 
                     if isExporting {
-                        exportProgressSection(theme: theme)
+                        exportProgressSection(palette: palette)
                     } else if let exportResult {
-                        exportSuccessSection(exportResult, theme: theme)
+                        exportSuccessSection(exportResult, palette: palette)
                     } else if let exportError {
                         Text(exportError)
                             .font(.system(size: 12))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(palette.coral)
                     }
                 }
-                .padding(20)
+                .padding(16)
             }
 
-            Divider().opacity(0.25)
-            footer(theme: theme)
+            Rectangle().fill(palette.hairline).frame(height: 1)
+            footer(palette: palette)
         }
-        .frame(width: 440, height: 520)
-        .background(GlassSurface())
+        .frame(width: 420, height: 470)
+        .background(palette.windowBackground)
         .preferredColorScheme(appearance.preferredColorScheme)
         .onExitCommand {
             exportTask?.cancel()
@@ -106,88 +163,80 @@ struct GIFExportView: View {
         }
     }
 
-    private func header(theme: GlassTheme) -> some View {
-        HStack {
+    private func header(palette: StudioPalette) -> some View {
+        HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Export GIF".localized)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
                 Text(sourceURL.lastPathComponent)
                     .font(.system(size: 11))
-                    .foregroundStyle(theme.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+
             Spacer()
+
+            if !isLoadingMetadata && metadataError == nil {
+                Text("~\(estimatedSizeText) · \(formatSeconds(trimmedDuration))")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(palette.accent)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3.5)
+                    .background(Capsule().fill(palette.accentSoft))
+            }
+
             Button {
                 exportTask?.cancel()
                 dismiss()
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 18))
-                    .foregroundStyle(theme.textSecondary.opacity(0.55))
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(palette.segmentBackground))
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
-    @ViewBuilder
-    private func presetControls(theme: GlassTheme) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            labeledRow(title: "Frame Rate".localized, theme: theme) {
-                Picker("Frame Rate".localized, selection: $options.fps) {
-                    ForEach(GIFExporter.FPS.allCases) { fps in
-                        Text(fps.title).tag(fps)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-
-            labeledRow(title: "Max Width".localized, theme: theme) {
-                Picker("Max Width".localized, selection: $options.maxWidth) {
-                    ForEach(GIFExporter.MaxWidth.allCases) { width in
-                        Text(width.title).tag(width)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-
-            labeledRow(title: "Loop".localized, theme: theme) {
-                Picker("Loop".localized, selection: $options.loopMode) {
-                    Text("Infinite".localized).tag(GIFExporter.LoopMode.infinite)
-                    Text("Play Once".localized).tag(GIFExporter.LoopMode.once)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
+    private func inlineRow<Content: View>(
+        title: String,
+        palette: StudioPalette,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+            Spacer()
+            content()
         }
-        .disabled(isExporting)
+        .padding(.vertical, 10)
     }
 
     @ViewBuilder
-    private func trimControls(theme: GlassTheme) -> some View {
+    private func trimControls(palette: StudioPalette) -> some View {
         if duration > 0.2 {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("Trim Range".localized)
                         .font(.system(size: 11, weight: .semibold))
-                        .textCase(.uppercase)
-                        .foregroundStyle(theme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                     Spacer()
-                    Text("\(formatSeconds(trimStart)) – \(formatSeconds(trimEnd)) (\(formatSeconds(trimmedDuration)))")
+                    Text("\(formatSeconds(trimStart)) – \(formatSeconds(trimEnd))")
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(theme.textSecondary)
+                        .foregroundStyle(palette.textTertiary)
                 }
 
                 HStack(spacing: 10) {
                     Text("Start".localized)
                         .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(width: 42, alignment: .leading)
+                        .foregroundStyle(palette.textTertiary)
+                        .frame(width: 40, alignment: .leading)
                     Slider(
                         value: Binding(
                             get: { trimStart },
@@ -200,8 +249,8 @@ struct GIFExportView: View {
                 HStack(spacing: 10) {
                     Text("End".localized)
                         .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(width: 42, alignment: .leading)
+                        .foregroundStyle(palette.textTertiary)
+                        .frame(width: 40, alignment: .leading)
                     Slider(
                         value: Binding(
                             get: { trimEnd },
@@ -211,80 +260,62 @@ struct GIFExportView: View {
                     )
                 }
             }
-            .disabled(isExporting)
-        }
-    }
-
-    private func frameAndEstimateSection(theme: GlassTheme) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: $options.includeLiquidGlassFrame) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Liquid Glass Frame".localized)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
-                    Text("Rounded corners, soft shadow & gradient backdrop".localized)
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary)
-                }
-            }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .disabled(isExporting)
-
-            HStack {
-                Text("Estimated Size".localized)
-                    .font(.system(size: 12))
-                    .foregroundStyle(theme.textSecondary)
-                Spacer()
-                Text("~\(estimatedSizeText) · \(formatSeconds(trimmedDuration))")
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(theme.textPrimary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(theme.glass)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(palette.surface)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(theme.glassBorder, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: 1)
                     )
             )
+            .disabled(isExporting)
         }
     }
 
-    private func exportProgressSection(theme: GlassTheme) -> some View {
+    private func exportProgressSection(palette: StudioPalette) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Exporting GIF…".localized)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
                 Spacer()
                 Text("\(Int((progress * 100).rounded()))%")
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(theme.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
             }
             ProgressView(value: progress)
                 .progressViewStyle(.linear)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(palette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
+                )
+        )
     }
 
-    private func exportSuccessSection(_ result: GIFExporter.ExportResult, theme: GlassTheme) -> some View {
+    private func exportSuccessSection(_ result: GIFExporter.ExportResult, palette: StudioPalette) -> some View {
         let sizeString = ByteCountFormatter.string(fromByteCount: result.byteSize, countStyle: .file)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(palette.emerald)
                 Text("GIF Exported".localized)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
+                    .foregroundStyle(palette.textPrimary)
                 Spacer()
                 Text("\(sizeString) · \(result.frameCount)f")
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(theme.textSecondary)
+                    .foregroundStyle(palette.textSecondary)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button {
                     if ClipboardRegisterManager.shared.copyImage(at: result.url) {
                         copied = true
@@ -306,18 +337,18 @@ struct GIFExportView: View {
                 .modifier(CaptureActionStyle(prominent: false))
             }
         }
-        .padding(12)
+        .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(theme.glass)
+                .fill(palette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(theme.glassBorder, lineWidth: 1)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
                 )
         )
     }
 
-    private func footer(theme: GlassTheme) -> some View {
+    private func footer(palette: StudioPalette) -> some View {
         HStack {
             if isExporting {
                 Button("Cancel".localized) {
@@ -339,23 +370,14 @@ struct GIFExportView: View {
                     startExport()
                 } label: {
                     Label(exportResult == nil ? "Export GIF".localized : "Export Again".localized,
-                          systemImage: "sparkles.rectangle.stack")
+                          systemImage: "square.and.arrow.down")
                 }
                 .modifier(CaptureActionStyle(prominent: true))
                 .disabled(isLoadingMetadata || metadataError != nil)
             }
         }
-        .padding(16)
-    }
-
-    private func labeledRow<Content: View>(title: String, theme: GlassTheme, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(theme.textSecondary)
-            content()
-        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
     private func formatSeconds(_ seconds: TimeInterval) -> String {

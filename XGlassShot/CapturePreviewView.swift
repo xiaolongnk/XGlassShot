@@ -5,13 +5,16 @@ import AppKit
 struct CapturePreviewView: View {
     @ObservedObject var storageManager: StorageManager
     @ObservedObject var toast: ToastPresenter
-    @Binding var showPreferences: Bool
+    @Binding var showSidebar: Bool
+
     @ObservedObject private var overlayManager = OverlayManager.shared
     @ObservedObject private var localization = LocalizationManager.shared
     @ObservedObject private var historyManager = ClipboardRegisterManager.shared
     @ObservedObject private var shortcuts = ShortcutsManager.shared
     @ObservedObject private var appearance = AppAppearance.shared
-    @ObservedObject private var settings = SettingsPresentation.shared
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     // Action states
     @State private var isExtracting = false
@@ -43,42 +46,31 @@ struct CapturePreviewView: View {
     }
     private var historyEntries: [CaptureHistoryEntry] { historyManager.history.entries }
 
-    private var stripEntries: [CaptureHistoryEntry] {
-        let entries = historyEntries
-        guard !entries.isEmpty else { return [] }
-        let count = min(5, entries.count)
-        let current = historyManager.history.position(of: displayedURL) ?? 0
-        let start = min(max(0, current - count / 2), max(0, entries.count - count))
-        return Array(entries[start..<(start + count)])
-    }
-
-    private var stripRequestURLs: [URL] {
-        stripEntries.map(\.url)
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            let theme = appearance.theme
-            let compact = geometry.size.width <= 680
-            let size = geometry.size
-            ZStack {
-                previewContent(theme: theme, size: size, compact: compact)
+        let palette = StudioPalette(colorScheme: colorScheme)
+        HStack(spacing: 0) {
+            // Collapsible Left History Sidebar (zero overlap with canvas)
+            if showSidebar {
+                historySidebar(palette: palette)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
 
-                if !compact && !historyEntries.isEmpty {
-                    arrowsOverlay(theme: theme, size: size)
-                }
+            // Main Stage Canvas (85%+ clean space)
+            GeometryReader { geometry in
+                let compact = geometry.size.width <= 680
+                let size = geometry.size
+                ZStack {
+                    palette.windowBackground
+                    StageCheckerboardView(cellColor: palette.checkerboardCell)
 
-                if !historyEntries.isEmpty {
-                    filmstrip(theme: theme)
-                        .padding(.bottom, 76)
+                    previewContent(palette: palette, size: size, compact: compact)
+
+                    floatingActionPill(palette: palette, compact: compact)
+                        .padding(.bottom, 22)
                         .frame(width: size.width, height: size.height, alignment: .bottom)
                 }
-
-                dock(theme: theme, compact: compact)
-                    .padding(.bottom, 16)
-                    .frame(width: size.width, height: size.height, alignment: .bottom)
+                .frame(width: size.width, height: size.height)
             }
-            .frame(width: size.width, height: size.height)
         }
         .sheet(item: $beautifulExport) { request in
             if let image = NSImage(contentsOf: request.url) {
@@ -95,11 +87,6 @@ struct CapturePreviewView: View {
                 toast.show("GIF Exported".localized + " · " + exportedURL.lastPathComponent)
             }
         }
-        .task(id: stripRequestURLs) {
-            for url in stripRequestURLs {
-                historyManager.requestHistoryThumbnail(for: url)
-            }
-        }
         .onChange(of: overlayManager.pendingPostAction) { _, _ in consumePostAction() }
         .onChange(of: displayedURL) { _, _ in
             showOCRPopover = false
@@ -108,23 +95,80 @@ struct CapturePreviewView: View {
         .onAppear { consumePostAction() }
     }
 
-    // MARK: - Luminous stage
+    // MARK: - Collapsible Left History Sidebar
+
+    private func historySidebar(palette: StudioPalette) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("History".localized)
+                    .font(.system(size: 11, weight: .semibold))
+                    .textCase(.uppercase)
+                    .tracking(0.5)
+                    .foregroundStyle(palette.textTertiary)
+                Spacer()
+                Text("\(historyEntries.count)")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(palette.textTertiary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+
+            if historyEntries.isEmpty {
+                Spacer()
+                Text("Ready to capture".localized)
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.textTertiary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(historyEntries) { entry in
+                            SidebarHistoryCard(
+                                entry: entry,
+                                image: historyManager.historyThumbnail(for: entry.url),
+                                isActive: displayedURL.map { CaptureHistory.normalizedURL($0) == entry.url } ?? false,
+                                palette: palette,
+                                onTap: { historyManager.preview(entry.url) }
+                            )
+                            .task(id: entry.url) {
+                                historyManager.requestHistoryThumbnail(for: entry.url)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .padding(.bottom, 12)
+                }
+            }
+        }
+        .frame(width: 178)
+        .background(palette.sidebarBackground)
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(width: 1)
+        }
+    }
+
+    // MARK: - Clean Stage Canvas
 
     @ViewBuilder
-    private func previewContent(theme: GlassTheme, size: CGSize, compact: Bool) -> some View {
-        let horizontal: CGFloat = compact ? 14 : 62
-        let top: CGFloat = compact ? 14 : 20
-        let bottom: CGFloat = compact ? 120 : 124
+    private func previewContent(palette: StudioPalette, size: CGSize, compact: Bool) -> some View {
+        let horizontal: CGFloat = compact ? 20 : 44
+        let top: CGFloat = compact ? 20 : 34
+        let bottom: CGFloat = 88
         let contentHeight = max(0, size.height - top - bottom)
         let contentWidth = max(0, size.width - horizontal * 2)
-        let previewWidth = min(contentWidth, 570)
 
         ZStack {
             if isGIF, let url = displayedURL {
-                gifPreview(url: url, theme: theme)
+                gifPreview(url: url, palette: palette)
                     .accessibilityLabel("Capture preview".localized)
             } else if let image = previewThumbnail {
-                previewImage(image)
+                previewImage(image, palette: palette)
                     .onDrag {
                         guard let url = displayedURL else { return NSItemProvider() }
                         return NSItemProvider(contentsOf: url) ?? NSItemProvider()
@@ -133,326 +177,235 @@ struct CapturePreviewView: View {
             } else if isLoadingPreview {
                 ProgressView().controlSize(.small)
             } else {
-                emptyState(theme: theme)
+                emptyState(palette: palette)
             }
         }
-        .frame(width: previewWidth, height: contentHeight)
+        .frame(maxWidth: contentWidth, maxHeight: contentHeight)
         .frame(width: size.width, height: size.height)
         .offset(y: (top - bottom) / 2)
     }
 
-    private func gifPreview(url: URL, theme: GlassTheme) -> some View {
-        let sizeText = fileSizeString(for: url)
-        return ZStack(alignment: .topLeading) {
+    private func gifPreview(url: URL, palette: StudioPalette) -> some View {
+        ZStack(alignment: .topTrailing) {
             AnimatedGIFView(url: url)
-                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.65), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
                 )
-                .compositingGroup()
-                .shadow(color: Color(hex: "0f172a").opacity(0.22), radius: 32, y: 26)
+                .shadow(color: palette.previewShadow, radius: 24, y: 12)
                 .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
 
             HStack(spacing: 5) {
+                Circle()
+                    .fill(palette.coral)
+                    .frame(width: 6, height: 6)
                 Text("GIF")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                if let sizeText {
-                    Text("·")
-                        .opacity(0.6)
-                    Text(sizeText)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                }
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(palette.coral)
             }
-            .foregroundStyle(theme.textPrimary)
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .padding(.vertical, 3.5)
             .background(
-                GlassSurfaceBackground(
-                    shape: Capsule(),
-                    fill: theme.glassDock,
-                    border: theme.glassBorder,
-                    specularTop: theme.glassSpecularTop,
-                    specularBottom: theme.glassSpecularBottom,
-                    frosted: true
-                )
+                Capsule().fill(palette.coral.opacity(0.14))
             )
             .padding(10)
         }
     }
 
-    private func fileSizeString(for url: URL) -> String? {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let bytes = (attrs[.size] as? NSNumber)?.int64Value else { return nil }
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
-
     @ViewBuilder
-    private func previewImage(_ image: NSImage) -> some View {
+    private func previewImage(_ image: NSImage, palette: StudioPalette) -> some View {
         if isBeautified {
             Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .shadow(color: .black.opacity(0.32), radius: 22, y: 20)
-                .padding(22)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .shadow(color: palette.previewShadow, radius: 20, y: 10)
+                .padding(30)
                 .background(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(
-                            LinearGradient(colors: [Color(hex: "38bdf8"), Color(hex: "818cf8"), Color(hex: "f472b6")],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                        )
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(palette.beautifyGradient)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(colors: [Color.white.opacity(0.6), .clear],
-                                           startPoint: .top, endPoint: .bottom),
-                            lineWidth: 1.5
-                        )
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.white.opacity(palette.isDark ? 0.14 : 0.55), lineWidth: 1)
                 )
-                .compositingGroup()
-                .shadow(color: Color(red: 99 / 255, green: 102 / 255, blue: 241 / 255).opacity(0.35),
-                        radius: 36, y: 30)
+                .shadow(color: palette.previewShadow, radius: 24, y: 14)
         } else {
             Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.65), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
                 )
-                .compositingGroup()
-                .shadow(color: Color(hex: "0f172a").opacity(0.22), radius: 32, y: 26)
+                .shadow(color: palette.previewShadow, radius: 24, y: 12)
         }
     }
 
-    private func emptyState(theme: GlassTheme) -> some View {
+    private func emptyState(palette: StudioPalette) -> some View {
         VStack(spacing: 12) {
             Image(systemName: displayedURL == nil ? "viewfinder" : "photo")
-                .font(.system(size: 36, weight: .ultraLight))
-                .foregroundStyle(theme.textSecondary)
+                .font(.system(size: 38, weight: .ultraLight))
+                .foregroundStyle(palette.textTertiary)
                 .accessibilityHidden(true)
-            VStack(spacing: 5) {
+
+            VStack(spacing: 4) {
                 Text(displayedURL == nil ? "Your next great capture".localized : "Preview unavailable".localized)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
                 Text("Choose an area on any display".localized)
-                    .font(.system(size: 12))
-                    .foregroundStyle(theme.textSecondary)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.textSecondary)
             }
+
             Text("⌘ ⇧ 2")
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .foregroundStyle(theme.textSecondary)
+                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(palette.textSecondary)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(theme.chip))
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 20)
-        .background(
-            GlassSurfaceBackground(
-                shape: RoundedRectangle(cornerRadius: 18, style: .continuous),
-                fill: theme.glass,
-                border: theme.glassBorder,
-                specularTop: theme.glassSpecularTop,
-                specularBottom: theme.glassSpecularBottom
-            )
-        )
-        .padding(20)
-    }
-
-    // MARK: - Crystal navigation arrows
-
-    @ViewBuilder
-    private func arrowsOverlay(theme: GlassTheme, size: CGSize) -> some View {
-        HStack {
-            GlassArrowButton(title: "Previous image".localized, icon: .chevronLeft) {
-                historyManager.browse(.older, from: displayedURL)
-            }
-            .disabled(!historyManager.canBrowse(.older, from: displayedURL))
-            Spacer()
-            GlassArrowButton(title: "Next image".localized, icon: .chevronRight) {
-                historyManager.browse(.newer, from: displayedURL)
-            }
-            .disabled(!historyManager.canBrowse(.newer, from: displayedURL))
-        }
-        .padding(.horizontal, 16)
-        .frame(width: size.width)
-        .offset(y: max(0, size.height * 0.43 - 18))
-        .frame(width: size.width, height: size.height, alignment: .top)
-    }
-
-    // MARK: - Crystal filmstrip scrubber
-
-    private func filmstrip(theme: GlassTheme) -> some View {
-        let position = historyManager.history.position(of: displayedURL) ?? 0
-        return HStack(spacing: 6) {
-            ForEach(stripEntries) { entry in
-                FilmstripThumb(
-                    entry: entry,
-                    image: historyManager.historyThumbnail(for: entry.url),
-                    isActive: displayedURL.map { CaptureHistory.normalizedURL($0) == entry.url } ?? false,
-                    theme: theme,
-                    onTap: { historyManager.preview(entry.url) }
+                .padding(.vertical, 4)
+                .background(
+                    Capsule()
+                        .fill(palette.segmentBackground)
+                        .overlay(Capsule().strokeBorder(palette.hairline, lineWidth: 0.5))
                 )
-            }
-            Text("\(position + 1) / \(historyEntries.count)")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(theme.textSecondary)
-                .padding(.leading, 6)
-                .padding(.trailing, 3)
-                .fixedSize()
-                .accessibilityLabel("Capture history".localized)
-                .accessibilityValue("\(position + 1) / \(historyEntries.count)")
+                .padding(.top, 2)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 24)
         .background(
-            GlassSurfaceBackground(
-                shape: RoundedRectangle(cornerRadius: 14, style: .continuous),
-                fill: theme.glass,
-                border: theme.glassBorder,
-                specularTop: theme.glassSpecularTop,
-                specularBottom: theme.glassSpecularBottom,
-                shadow1: theme.filmstripShadow,
-                frosted: true
-            )
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(palette.surface.opacity(0.75))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
+                )
+                .shadow(color: palette.previewShadow.opacity(0.4), radius: 16, y: 8)
         )
-        .fixedSize(horizontal: true, vertical: false)
     }
 
-    // MARK: - Floating dock
+    // MARK: - Single Compact Floating Action Pill
 
-    private func separator(theme: GlassTheme) -> some View {
-        Rectangle()
-            .fill(theme.divider)
-            .frame(width: 1, height: 18)
-            .padding(.horizontal, 3)
-    }
-
-    private func dock(theme: GlassTheme, compact: Bool) -> some View {
+    private func floatingActionPill(palette: StudioPalette, compact: Bool) -> some View {
         let url = displayedURL
-        let showRecordingPrimary = url != nil && !isImage
-        let primaryTitle = showRecordingPrimary
+        let isRecordingFile = url != nil && !isImage
+        let copyTitle = isRecordingFile
             ? "Open recording".localized
             : (isGIF ? "Copy GIF".localized : "Copy".localized)
-        let primaryIcon: GlassIcon = showRecordingPrimary ? .play : .copy
-        let primaryHelp = showRecordingPrimary
+        let copyIcon = isRecordingFile ? "play.fill" : "doc.on.doc"
+        let copyHelp = isRecordingFile
             ? "Open recording".localized
             : (isGIF ? "Copy GIF".localized : "Copy image".localized)
 
-        return HStack(spacing: 4) {
-            GlassDockButton(kind: .primary, help: primaryHelp, action: {
+        return HStack(spacing: 2) {
+            PillActionButton(
+                title: copyTitle,
+                systemImage: copyIcon,
+                palette: palette,
+                help: copyHelp
+            ) {
                 guard let url else { return }
                 if isImage { copyImage(at: url) } else { NSWorkspace.shared.open(url) }
-            }) {
-                HStack(spacing: 6) {
-                    GlassIconView(icon: primaryIcon, size: 15)
-                    Text(primaryTitle)
-                    if !showRecordingPrimary && !compact {
-                        Text("⌘C")
-                            .font(.system(size: 10, weight: .regular, design: .monospaced))
-                            .opacity(0.55)
-                    }
-                }
             }
             .disabled(url == nil || (isImage && !isGIF && previewThumbnail == nil))
 
-            if showRecordingPrimary, let url {
-                GlassDockButton(kind: .normal, help: "Export GIF".localized, action: {
+            if isRecordingFile, let url {
+                PillActionButton(
+                    title: "Export GIF".localized,
+                    systemImage: "square.and.arrow.down",
+                    isActive: gifExport != nil,
+                    palette: palette,
+                    help: "Export GIF".localized
+                ) {
                     gifExport = ExportRequest(url: url)
-                }) {
-                    HStack(spacing: 6) {
-                        GlassIconView(icon: .gif, size: 15)
-                        Text("Export GIF".localized)
-                    }
                 }
             }
 
-            GlassDockButton(kind: .normal, help: "Copy Path".localized, action: {
+            if isImage && !isGIF, let url {
+                PillActionButton(
+                    title: compact ? nil : "Beautify".localized,
+                    systemImage: "sparkles.rectangle.stack",
+                    isActive: isBeautified,
+                    palette: palette,
+                    help: "Beautify".localized
+                ) {
+                    isBeautified.toggle()
+                    beautifulExport = ExportRequest(url: url)
+                }
+            }
+
+            PillActionButton(
+                title: compact ? nil : "OCR".localized,
+                systemImage: "text.viewfinder",
+                isActive: showOCRPopover,
+                palette: palette,
+                help: "OCR".localized
+            ) {
+                runOCR()
+            }
+            .disabled(url == nil || isExtracting)
+            .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) {
+                ocrPopoverContent(palette: palette)
+            }
+
+            PillActionButton(
+                title: compact ? nil : "Path".localized,
+                systemImage: "link",
+                palette: palette,
+                help: "Copy Path".localized
+            ) {
                 guard let url else { return }
                 copyPath(at: url)
-            }) {
-                HStack(spacing: 6) {
-                    GlassIconView(icon: .link, size: 15)
-                    if !compact {
-                        Text("Path".localized)
-                        Text("⌘⇧C")
-                            .font(.system(size: 10, weight: .regular, design: .monospaced))
-                            .opacity(0.55)
-                    }
-                }
             }
             .disabled(url == nil)
 
-            separator(theme: theme)
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(width: 1, height: 18)
+                .padding(.horizontal, 4)
 
-            GlassDockButton(kind: .normal, help: "OCR".localized, action: { runOCR() }) {
-                HStack(spacing: 6) {
-                    GlassIconView(icon: .ocr, size: 15)
-                    if !compact { Text("OCR".localized) }
-                }
-            }
-            .disabled(url == nil || isExtracting)
-            .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) { ocrPopoverContent }
-
-            if isImage && !isGIF, let url {
-                GlassDockButton(kind: isBeautified ? .active : .normal,
-                                help: "Beautify".localized,
-                                action: {
-                                    isBeautified.toggle()
-                                    beautifulExport = ExportRequest(url: url)
-                                }) {
-                    HStack(spacing: 6) {
-                        GlassIconView(icon: .sparkle, size: 15)
-                        if !compact { Text("Beautify".localized) }
-                    }
-                }
-            }
-
-            separator(theme: theme)
-
-            GlassDockButton(kind: .iconOnly, help: "reveal_file".localized, action: {
+            PillActionButton(
+                title: compact ? nil : "Reveal".localized,
+                systemImage: "folder",
+                palette: palette,
+                help: "reveal_file".localized
+            ) {
                 guard let url else { return }
                 NSWorkspace.shared.activateFileViewerSelecting([url])
                 toast.show("Revealed in Finder".localized)
-            }) {
-                GlassIconView(icon: .folder, size: 15)
             }
             .disabled(url == nil)
 
-            GlassDockButton(kind: .iconOnly, danger: true, help: "Move to Trash".localized, action: {
+            PillActionButton(
+                title: compact ? nil : "Delete".localized,
+                systemImage: "trash",
+                isDanger: true,
+                palette: palette,
+                help: "Move to Trash".localized
+            ) {
                 guard let url else { return }
                 moveToTrash(url)
-            }) {
-                GlassIconView(icon: .trash, size: 15)
             }
             .disabled(url == nil || isTrashing)
-
-            GlassDockButton(kind: .iconOnly, help: "Capture Preferences".localized, action: {
-                withAnimation(.easeOut(duration: 0.16)) { showPreferences.toggle() }
-            }) {
-                GlassIconView(icon: .ellipsis, size: 15)
-            }
         }
         .padding(.horizontal, 7)
-        .padding(.vertical, 6)
-        .background(
-            GlassSurfaceBackground(
-                shape: Capsule(),
-                fill: theme.glassDock,
-                border: theme.glassBorder,
-                specularTop: theme.glassSpecularTop,
-                specularBottom: theme.glassSpecularBottom,
-                shadow1: theme.dockShadows.first,
-                shadow2: theme.dockShadows.count > 1 ? theme.dockShadows[1] : nil,
-                frosted: true
+        .frame(height: 44)
+        .background {
+            ZStack {
+                if !reduceTransparency {
+                    Capsule().fill(.ultraThinMaterial)
+                }
+                Capsule().fill(palette.pillBackground)
+            }
+            .overlay(
+                Capsule().strokeBorder(palette.pillBorder, lineWidth: 0.5)
             )
-        )
+            .shadow(color: palette.pillShadow, radius: 18, y: 8)
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.25 : 0.05), radius: 2, y: 1)
+        }
         .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -511,16 +464,15 @@ struct CapturePreviewView: View {
         }
     }
 
-    // MARK: - OCR
+    // MARK: - OCR Popover
 
     @ViewBuilder
-    private var ocrPopoverContent: some View {
-        let theme = appearance.theme
+    private func ocrPopoverContent(palette: StudioPalette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Extracted Text".localized)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(theme.textPrimary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
                 Spacer()
                 if let text = extractedText, !text.isEmpty {
                     Button("Copy".localized) {
@@ -528,21 +480,21 @@ struct CapturePreviewView: View {
                         NSPasteboard.general.setString(text, forType: .string)
                         showOCRPopover = false
                     }
-                    .buttonStyle(PlainButtonStyle())
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(theme.activeForeground)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.accent)
                 }
             }
             if let text = extractedText {
                 if text.isEmpty {
                     Text("No text found in this image.".localized)
                         .font(.system(size: 12))
-                        .foregroundStyle(theme.textSecondary)
+                        .foregroundStyle(palette.textSecondary)
                 } else {
                     ScrollView {
                         Text(text)
                             .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(theme.textPrimary)
+                            .foregroundStyle(palette.textPrimary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -580,52 +532,153 @@ struct CapturePreviewView: View {
     }
 }
 
-private struct FilmstripThumb: View {
+// MARK: - Subviews
+
+private struct PillActionButton: View {
+    let title: String?
+    let systemImage: String
+    var isActive = false
+    var isDanger = false
+    let palette: StudioPalette
+    let help: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let fg: Color = {
+            if isActive { return palette.accent }
+            if isDanger && isHovered { return palette.coral }
+            return palette.textPrimary
+        }()
+
+        let bg: Color = {
+            if isActive { return palette.accentSoft }
+            if isDanger && isHovered { return palette.coral.opacity(0.12) }
+            if isHovered { return palette.hoverBackground }
+            return Color.clear
+        }()
+
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12.5, weight: .medium))
+                if let title {
+                    Text(title)
+                        .font(.system(size: 12, weight: isActive ? .semibold : .medium))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(fg)
+            .padding(.horizontal, title == nil ? 9 : 11)
+            .frame(height: 32)
+            .contentShape(Capsule())
+            .background(Capsule().fill(bg))
+            .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(title ?? help)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+    }
+}
+
+private struct SidebarHistoryCard: View {
     let entry: CaptureHistoryEntry
     let image: NSImage?
     let isActive: Bool
-    let theme: GlassTheme
+    let palette: StudioPalette
     let onTap: () -> Void
 
     @State private var isHovered = false
 
-    var body: some View {
-        Button(action: onTap) {
-            Group {
-                if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFill()
-                } else {
-                    LinearGradient(colors: placeholderColors,
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
-            }
-            .frame(width: 38, height: 24)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(isActive ? theme.textPrimary : Color.white.opacity(0.5), lineWidth: 1.5)
-            )
-            .opacity(isActive ? 1 : (isHovered ? 0.96 : 0.68))
-            .scaleEffect(isActive ? 1.1 : 1)
-            .offset(y: isHovered && !isActive ? -1 : 0)
-            .shadow(color: isActive ? Color(hex: "0f172a").opacity(0.20) : .clear, radius: 6, y: 4)
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .buttonStyle(GlassPressButtonStyle())
-        .focusEffectDisabled()
-        .help(entry.url.lastPathComponent)
-        .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.16), value: isHovered)
-        .animation(.easeOut(duration: 0.16), value: isActive)
+    private var badgeLabel: String {
+        let ext = entry.url.pathExtension.uppercased()
+        if ext.isEmpty { return "PNG" }
+        return ext == "JPEG" ? "JPG" : ext
     }
 
-    private var placeholderColors: [Color] {
-        let gradients = theme.placeholderGradients
-        let index = abs(entry.url.path.hashValue) % gradients.count
-        return gradients[index]
+    private var badgeColor: Color {
+        if CaptureHistory.isGIF(entry.url) { return palette.coral }
+        if !CaptureHistory.isImage(entry.url) { return palette.accent }
+        return Color(hex: "141416").opacity(0.78)
+    }
+
+    private var subtitleText: String {
+        let time = entry.capturedAt.formatted(.relative(presentation: .numeric))
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: entry.url.path),
+              let bytes = (attrs[.size] as? NSNumber)?.int64Value else {
+            return time
+        }
+        return "\(time) · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack(alignment: .bottomTrailing) {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(palette.segmentBackground)
+                        .frame(height: 74)
+                        .overlay {
+                            if let image {
+                                Image(nsImage: image)
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .scaledToFill()
+                            } else {
+                                Image(systemName: CaptureHistory.isImage(entry.url) ? "photo" : "video")
+                                    .font(.system(size: 16, weight: .light))
+                                    .foregroundStyle(palette.textTertiary)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: 0.5)
+                        )
+
+                    Text(badgeLabel)
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(badgeColor))
+                        .padding(5)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.url.lastPathComponent)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(subtitleText)
+                        .font(.system(size: 10))
+                        .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isActive ? palette.surface : (isHovered ? palette.hoverBackground : Color.clear))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(isActive ? palette.accent : Color.clear, lineWidth: 1.5)
+                    )
+                    .shadow(color: isActive ? palette.previewShadow.opacity(0.45) : .clear, radius: 5, y: 2)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(entry.url.lastPathComponent)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .animation(.easeOut(duration: 0.14), value: isActive)
     }
 }
 

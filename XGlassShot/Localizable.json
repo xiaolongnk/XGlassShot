@@ -168,7 +168,15 @@
     "Liquid Glass Frame": "Liquid Glass Frame",
     "Rounded corners, soft shadow & gradient backdrop": "Rounded corners, soft shadow & gradient backdrop",
     "Estimated Size": "Estimated Size",
-    "Reveal in Finder": "Reveal in Finder"
+    "Reveal in Finder": "Reveal in Finder",
+    "Record MOV": "Record MOV",
+    "Record GIF": "Record GIF",
+    "History": "History",
+    "Show history": "Show history",
+    "Hide history": "Hide history",
+    "Toggle appearance": "Toggle appearance",
+    "Reveal": "Reveal",
+    "Delete": "Delete"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -339,7 +347,15 @@
     "Liquid Glass Frame": "液态玻璃边框",
     "Rounded corners, soft shadow & gradient backdrop": "圆角、柔和阴影与渐变背景",
     "Estimated Size": "预计大小",
-    "Reveal in Finder": "在访达中显示"
+    "Reveal in Finder": "在访达中显示",
+    "Record MOV": "录制 MOV",
+    "Record GIF": "录制 GIF",
+    "History": "历史记录",
+    "Show history": "显示历史记录",
+    "Hide history": "隐藏历史记录",
+    "Toggle appearance": "切换明暗外观",
+    "Reveal": "定位",
+    "Delete": "删除"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -510,7 +526,15 @@
     "Liquid Glass Frame": "Liquid Glass フレーム",
     "Rounded corners, soft shadow & gradient backdrop": "角丸・柔らかい影・グラデーション背景",
     "Estimated Size": "推定サイズ",
-    "Reveal in Finder": "Finder で表示"
+    "Reveal in Finder": "Finder で表示",
+    "Record MOV": "MOV を録画",
+    "Record GIF": "GIF を録画",
+    "History": "履歴",
+    "Show history": "履歴を表示",
+    "Hide history": "履歴を隠す",
+    "Toggle appearance": "外観を切り替え",
+    "Reveal": "表示",
+    "Delete": "削除"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -681,7 +705,15 @@
     "Liquid Glass Frame": "Marco Liquid Glass",
     "Rounded corners, soft shadow & gradient backdrop": "Esquinas redondeadas, sombra suave y fondo degradado",
     "Estimated Size": "Tamaño estimado",
-    "Reveal in Finder": "Mostrar en Finder"
+    "Reveal in Finder": "Mostrar en Finder",
+    "Record MOV": "Grabar MOV",
+    "Record GIF": "Grabar GIF",
+    "History": "Historial",
+    "Show history": "Mostrar historial",
+    "Hide history": "Ocultar historial",
+    "Toggle appearance": "Cambiar apariencia",
+    "Reveal": "Mostrar",
+    "Delete": "Eliminar"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -852,7 +884,15 @@
     "Liquid Glass Frame": "Cadre Liquid Glass",
     "Rounded corners, soft shadow & gradient backdrop": "Coins arrondis, ombre douce et fond dégradé",
     "Estimated Size": "Taille estimée",
-    "Reveal in Finder": "Afficher dans le Finder"
+    "Reveal in Finder": "Afficher dans le Finder",
+    "Record MOV": "Enregistrer MOV",
+    "Record GIF": "Enregistrer GIF",
+    "History": "Historique",
+    "Show history": "Afficher l’historique",
+    "Hide history": "Masquer l’historique",
+    "Toggle appearance": "Changer l’apparence",
+    "Reveal": "Afficher",
+    "Delete": "Supprimer"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1023,7 +1063,15 @@
     "Liquid Glass Frame": "Liquid Glass-Rahmen",
     "Rounded corners, soft shadow & gradient backdrop": "Abgerundete Ecken, weicher Schatten & Verlaufs-Hintergrund",
     "Estimated Size": "Geschätzte Größe",
-    "Reveal in Finder": "Im Finder zeigen"
+    "Reveal in Finder": "Im Finder zeigen",
+    "Record MOV": "MOV aufnehmen",
+    "Record GIF": "GIF aufnehmen",
+    "History": "Verlauf",
+    "Show history": "Verlauf einblenden",
+    "Hide history": "Verlauf ausblenden",
+    "Toggle appearance": "Erscheinungsbild wechseln",
+    "Reveal": "Zeigen",
+    "Delete": "Löschen"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1194,7 +1242,15 @@
     "Liquid Glass Frame": "Liquid Glass 프레임",
     "Rounded corners, soft shadow & gradient backdrop": "둥근 모서리, 부드러운 그림자 및 그라데이션 배경",
     "Estimated Size": "예상 크기",
-    "Reveal in Finder": "Finder에서 보기"
+    "Reveal in Finder": "Finder에서 보기",
+    "Record MOV": "MOV 녹화",
+    "Record GIF": "GIF 녹화",
+    "History": "기록",
+    "Show history": "기록 보기",
+    "Hide history": "기록 숨기기",
+    "Toggle appearance": "화면 모드 전환",
+    "Reveal": "위치 보기",
+    "Delete": "삭제"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -1368,7 +1424,15 @@
     "Liquid Glass Frame": "液態玻璃邊框",
     "Rounded corners, soft shadow & gradient backdrop": "圓角、柔和陰影與漸層背景",
     "Estimated Size": "預估大小",
-    "Reveal in Finder": "在 Finder 中顯示"
+    "Reveal in Finder": "在 Finder 中顯示",
+    "Record MOV": "錄製 MOV",
+    "Record GIF": "錄製 GIF",
+    "History": "歷史記錄",
+    "Show history": "顯示歷史記錄",
+    "Hide history": "隱藏歷史記錄",
+    "Toggle appearance": "切換明暗外觀",
+    "Reveal": "顯示",
+    "Delete": "刪除"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -1542,7 +1606,15 @@
     "Liquid Glass Frame": "Cornice Liquid Glass",
     "Rounded corners, soft shadow & gradient backdrop": "Angoli arrotondati, ombra morbida e sfondo sfumato",
     "Estimated Size": "Dimensione stimata",
-    "Reveal in Finder": "Mostra nel Finder"
+    "Reveal in Finder": "Mostra nel Finder",
+    "Record MOV": "Registra MOV",
+    "Record GIF": "Registra GIF",
+    "History": "Cronologia",
+    "Show history": "Mostra cronologia",
+    "Hide history": "Nascondi cronologia",
+    "Toggle appearance": "Cambia aspetto",
+    "Reveal": "Mostra",
+    "Delete": "Elimina"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -1716,6 +1788,14 @@
     "Liquid Glass Frame": "Liquid Glass-kader",
     "Rounded corners, soft shadow & gradient backdrop": "Afgeronde hoeken, zachte schaduw en verloopachtergrond",
     "Estimated Size": "Geschatte grootte",
-    "Reveal in Finder": "Toon in Finder"
+    "Reveal in Finder": "Toon in Finder",
+    "Record MOV": "MOV opnemen",
+    "Record GIF": "GIF opnemen",
+    "History": "Geschiedenis",
+    "Show history": "Geschiedenis tonen",
+    "Hide history": "Geschiedenis verbergen",
+    "Toggle appearance": "Weergave wisselen",
+    "Reveal": "Tonen",
+    "Delete": "Verwijderen"
   }
 }

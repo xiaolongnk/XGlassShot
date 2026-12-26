@@ -8,18 +8,19 @@ struct SettingsDock: View {
     @ObservedObject private var launch = LaunchManager.shared
     @ObservedObject private var localization = LocalizationManager.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @FocusState private var isPrefixFocused: Bool
     @State private var isChoosingDirectory = false
 
     var body: some View {
-        let theme = appearance.theme
+        let palette = StudioPalette(colorScheme: colorScheme)
         VStack(spacing: 12) {
             Text("Settings".localized)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(theme.textPrimary)
+                .foregroundStyle(palette.textPrimary)
 
-            tabBar(theme: theme)
+            tabBar(palette: palette)
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -32,23 +33,24 @@ struct SettingsDock: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 14)
             }
             .scrollContentBackground(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
-                GlassSurfaceBackground(
-                    shape: RoundedRectangle(cornerRadius: 14, style: .continuous),
-                    fill: cardFill(theme: theme),
-                    border: theme.glassBorder,
-                    specularTop: theme.glassSpecularTop,
-                    specularBottom: theme.glassSpecularBottom
-                )
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(palette.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: 1)
+                    )
             )
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             HStack {
-                Text("Settings save automatically".localized).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text("Settings save automatically".localized)
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.textTertiary)
                 Spacer()
                 Button("Done".localized) { dismiss() }
                     .keyboardShortcut(.defaultAction)
@@ -56,8 +58,8 @@ struct SettingsDock: View {
             }
         }
         .padding(16)
-        .frame(width: 460, height: 380)
-        .background(GlassSurface())
+        .frame(width: 470, height: 400)
+        .background(palette.windowBackground)
         .preferredColorScheme(appearance.preferredColorScheme)
         .onChange(of: presentation.savingFocusRequest) { _, _ in
             isPrefixFocused = false
@@ -66,7 +68,7 @@ struct SettingsDock: View {
         .onExitCommand { dismiss() }
     }
 
-    private func tabBar(theme: GlassTheme) -> some View {
+    private func tabBar(palette: StudioPalette) -> some View {
         HStack(spacing: 2) {
             ForEach(SettingsPresentation.Tab.allCases, id: \.self) { tab in
                 let selected = presentation.tab == tab
@@ -75,64 +77,33 @@ struct SettingsDock: View {
                 } label: {
                     Text(tabTitle(tab).localized)
                         .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? Color.white : theme.textPrimary.opacity(0.82))
+                        .foregroundStyle(selected ? palette.textPrimary : palette.textSecondary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
-                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
                         .background {
                             if selected {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.accentColor)
+                                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                    .fill(palette.segmentActive)
+                                    .shadow(color: palette.segmentShadow, radius: 1.5, y: 1)
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .fill(
-                                                LinearGradient(
-                                                    colors: [Color.white.opacity(0.24), Color.clear],
-                                                    startPoint: .top, endPoint: .bottom
-                                                )
-                                            )
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .strokeBorder(
-                                                Color.white.opacity(theme == .midnight ? 0.30 : 0.45),
-                                                lineWidth: 1
-                                            )
-                                    )
-                                    .shadow(
-                                        color: Color.black.opacity(theme == .midnight ? 0.25 : 0.12),
-                                        radius: 3, y: 1.5
+                                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                            .strokeBorder(palette.hairline, lineWidth: 0.5)
                                     )
                             }
                         }
                 }
-                .buttonStyle(GlassPressButtonStyle())
-                .focusEffectDisabled()
+                .buttonStyle(.plain)
                 .accessibilityLabel(tabTitle(tab).localized)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(3)
         .background(
-            GlassSurfaceBackground(
-                shape: RoundedRectangle(cornerRadius: 12, style: .continuous),
-                fill: cardFill(theme: theme),
-                border: theme.glassBorder,
-                specularTop: theme.glassSpecularTop,
-                specularBottom: theme.glassSpecularBottom
-            )
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(palette.segmentBackground)
         )
-    }
-
-    private func cardFill(theme: GlassTheme) -> Color {
-        if reduceTransparency {
-            return theme == .midnight ? Color(hex: "141826").opacity(0.94) : Color.white.opacity(0.88)
-        }
-        // Same bright translucent white glass on Aurora/Ocean and dark glass on
-        // Midnight as the main window chrome and Preferences popover; avoids the
-        // muddy grey/beige tint that .regularMaterial introduced over the mesh.
-        return theme.glassDock
     }
 
     private func tabTitle(_ tab: SettingsPresentation.Tab) -> String {
@@ -170,15 +141,15 @@ struct SettingsDock: View {
 
     private var appearanceSettings: some View {
         Group {
-            SettingsRow("Theme".localized) {
-                GlassThemeSwatchPicker()
-            }
-            Divider()
             SettingsRow("Appearance".localized) {
                 Picker("Appearance".localized, selection: $appearance.mode) {
                     ForEach(AppAppearance.Mode.allCases) { mode in Text(mode.title).tag(mode) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
+            }
+            Divider()
+            SettingsRow("Theme".localized) {
+                GlassThemeSwatchPicker()
             }
             Divider()
             SettingsRow("Transparency".localized) {
@@ -297,7 +268,7 @@ private struct SettingsRow<Content: View>: View {
         HStack(spacing: 12) {
             Text(title)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(width: 108, alignment: .leading)
+                .frame(width: 112, alignment: .leading)
             content().frame(maxWidth: .infinity, alignment: .trailing)
         }
         .font(.system(size: 12))

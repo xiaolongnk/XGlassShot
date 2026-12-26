@@ -1,10 +1,14 @@
 import SwiftUI
 import AppKit
 
-/// Unified 54pt refractive Liquid Glass top bar for the v3 window.
+/// Unified 3-zone 52pt macOS Sequoia toolbar:
+/// - Left: Primary capture segmented controls (`Screenshot`, `Record MOV`, `Record GIF`)
+/// - Center: Active capture filename + crisp pill metadata badge (`PNG` / `MOV` / `GIF` + size/dimensions)
+/// - Right: Collapsible History Sidebar toggle, Light/Dark quick toggle, and single Settings Gear
 struct TopBarView: View {
-    @Binding var showPreferences: Bool
+    @Binding var showSidebar: Bool
     @ObservedObject var toast: ToastPresenter
+
     @ObservedObject private var storage = StorageManager.shared
     @ObservedObject private var history = ClipboardRegisterManager.shared
     @ObservedObject private var shortcuts = ShortcutsManager.shared
@@ -12,39 +16,121 @@ struct TopBarView: View {
     @ObservedObject private var overlay = OverlayManager.shared
     @ObservedObject private var localization = LocalizationManager.shared
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     private var displayedURL: URL? { history.previewURL ?? storage.lastCaptureURL }
 
-    private var specText: String {
+    private var metadataBadgeText: String {
         guard let url = displayedURL else { return "" }
         let ext = url.pathExtension.uppercased()
-        let scale = shortcuts.captureQuality == .high ? "2×" : "1×"
-        return ext.isEmpty ? scale : "\(ext) · \(scale)"
+        var parts: [String] = []
+        if !ext.isEmpty { parts.append(ext) }
+
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let bytes = (attrs[.size] as? NSNumber)?.int64Value {
+            parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+        }
+
+        if CaptureHistory.isImage(url),
+           let dims = imageDimensions(for: url) {
+            parts.append("\(Int(dims.width))×\(Int(dims.height))")
+        } else {
+            parts.append(shortcuts.captureQuality == .high ? "2×" : "1×")
+        }
+
+        return parts.joined(separator: " · ")
+    }
+
+    private func imageDimensions(for url: URL) -> CGSize? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? CGFloat,
+              let h = props[kCGImagePropertyPixelHeight] as? CGFloat,
+              w > 0, h > 0 else {
+            return nil
+        }
+        return CGSize(width: w, height: h)
     }
 
     var body: some View {
+        let palette = StudioPalette(colorScheme: colorScheme)
         GeometryReader { geometry in
-            let theme = appearance.theme
-            let compact = geometry.size.width <= 680
-            ZStack {
-                HStack(spacing: 0) {
+            let compact = geometry.size.width <= 760
+            HStack(spacing: 12) {
+                // Left zone: traffic-light clearance + primary capture segmented pill
+                HStack(spacing: 12) {
                     Color.clear
-                        .frame(width: 72, height: 1)
-                    Spacer(minLength: 8)
-                    topRightControls(theme: theme)
+                        .frame(width: 68, height: 1)
+
+                    captureSegmentedControl(palette: palette, compact: compact)
                 }
-                .padding(.horizontal, 18)
-                DocumentTitleButton(
+                .layoutPriority(1)
+
+                // Center zone: active filename + crisp pill metadata badge
+                Spacer(minLength: 4)
+                DocumentTitleControl(
                     url: displayedURL,
-                    spec: specText,
-                    maxNameWidth: compact ? 92 : 195,
-                    showSpec: !compact,
+                    badge: metadataBadgeText,
+                    maxNameWidth: compact ? 110 : 200,
+                    showBadge: !compact && displayedURL != nil,
+                    palette: palette,
                     action: copyDisplayedPath
                 )
+                Spacer(minLength: 4)
+
+                // Right zone: History sidebar toggle + Appearance quick toggle + Single Settings gear
+                HStack(spacing: 4) {
+                    ToolbarIconButton(
+                        systemName: "sidebar.left",
+                        isActive: showSidebar,
+                        palette: palette,
+                        help: (showSidebar ? "Hide history" : "Show history").localized
+                    ) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                            showSidebar.toggle()
+                        }
+                    }
+
+                    ToolbarIconButton(
+                        systemName: colorScheme == .dark ? "sun.max" : "moon",
+                        isActive: false,
+                        palette: palette,
+                        help: "Toggle appearance".localized
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            appearance.mode = (colorScheme == .dark) ? .light : .dark
+                        }
+                    }
+
+                    ToolbarIconButton(
+                        systemName: "gearshape",
+                        isActive: SettingsPresentation.shared.isPresented,
+                        palette: palette,
+                        help: "Settings".localized
+                    ) {
+                        SettingsPresentation.shared.show()
+                    }
+                }
+                .layoutPriority(1)
             }
-            .frame(width: geometry.size.width, height: 54)
-            .background(TopBarBackground(theme: theme))
+            .padding(.horizontal, 14)
+            .frame(width: geometry.size.width, height: CompactWindowSizing.topBarHeight)
+            .background {
+                ZStack {
+                    if !reduceTransparency {
+                        Rectangle().fill(.ultraThinMaterial)
+                    }
+                    palette.toolbarBackground
+                }
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: 1)
+            }
         }
-        .frame(height: 54)
+        .frame(height: CompactWindowSizing.topBarHeight)
     }
 
     private func copyDisplayedPath() {
@@ -54,178 +140,171 @@ struct TopBarView: View {
     }
 
     @ViewBuilder
-    private func topRightControls(theme: GlassTheme) -> some View {
-        HStack(spacing: 7) {
+    private func captureSegmentedControl(palette: StudioPalette, compact: Bool) -> some View {
+        let isGIFMode = shortcuts.recordingFormat == .gif
+        let isRecordingMOV = overlay.isRecording && !isGIFMode
+        let isRecordingGIF = overlay.isRecording && isGIFMode
+
+        HStack(spacing: 2) {
+            // Screenshot + display chooser
             HStack(spacing: 0) {
-                TopBarCapButton(
-                    icon: .capture,
-                    recordDot: false,
-                    isRecording: false,
-                    title: "Capture".localized,
+                SegmentCaptureButton(
+                    title: "Screenshot".localized,
+                    shortcutHint: compact ? nil : "⌘⇧2",
+                    systemImage: "viewfinder",
+                    showCoralDot: false,
+                    isActive: false,
+                    isPulsing: false,
+                    palette: palette,
                     help: AppShortcut.captureScreenshot.hint,
-                    isDisabled: overlay.isBusy,
-                    action: { overlay.showScreenshotOverlay() }
-                )
-                DisplayChooserMenu(isDisabled: overlay.isBusy)
-                TopBarCapButton(
-                    icon: nil,
-                    recordDot: true,
-                    isRecording: overlay.isRecording,
-                    title: overlay.isRecording ? "Stop Recording".localized : "Record".localized,
-                    help: overlay.isRecording ? "Stop Recording".localized : AppShortcut.captureZone.hint,
-                    isDisabled: overlay.isBusy && !overlay.isRecording,
-                    action: {
-                        if overlay.isRecording { Task { await overlay.stopRecording() } }
-                        else { overlay.showSelectionOverlay() }
-                    }
-                )
+                    isDisabled: overlay.isBusy
+                ) {
+                    overlay.showScreenshotOverlay()
+                }
+
+                DisplayChooserMenu(isDisabled: overlay.isBusy, palette: palette)
             }
-            .padding(2.5)
-            .background(
-                GlassSurfaceBackground(
-                    shape: Capsule(),
-                    fill: theme.glass,
-                    border: theme.glassBorder,
-                    specularTop: theme.glassSpecularTop,
-                    specularBottom: theme.glassSpecularBottom,
-                    shadow1: theme.capturePillShadow,
-                    frosted: true
-                )
-            )
 
-            SettingsRoundButton(isOpen: showPreferences) {
-                withAnimation(.easeOut(duration: 0.16)) { showPreferences.toggle() }
-            }
-        }
-    }
-}
-
-private struct TopBarBackground: View {
-    let theme: GlassTheme
-
-    var body: some View {
-        // Ultra-sheer wash (<=8%) with no opaque backing or divider so the
-        // full-bleed luminous theme mesh flows uninterrupted to y=0.
-        LinearGradient(
-            colors: [
-                Color.white.opacity(theme == .midnight ? 0.05 : 0.08),
-                Color.white.opacity(theme == .midnight ? 0.015 : 0.02)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .allowsHitTesting(false)
-    }
-}
-
-private struct DocumentTitleButton: View {
-    let url: URL?
-    let spec: String
-    let maxNameWidth: CGFloat
-    let showSpec: Bool
-    let action: () -> Void
-
-    @State private var isHovered = false
-    @ObservedObject private var appearance = AppAppearance.shared
-    @ObservedObject private var localization = LocalizationManager.shared
-
-    var body: some View {
-        let theme = appearance.theme
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Text(url?.lastPathComponent ?? "Ready to capture".localized)
-                    .font(.system(size: 13, weight: .semibold))
-                    .kerning(-0.13)
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: url == nil ? nil : maxNameWidth, alignment: .center)
-                if showSpec, url != nil {
-                    Text(spec)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(theme.chip))
-                        .fixedSize()
+            // Record MOV
+            SegmentCaptureButton(
+                title: isRecordingMOV ? "Stop Recording".localized : (compact ? "MOV" : "Record MOV".localized),
+                shortcutHint: (compact || isRecordingMOV) ? nil : nil,
+                systemImage: isRecordingMOV ? "stop.fill" : "video",
+                showCoralDot: isRecordingMOV,
+                isActive: !isGIFMode && !overlay.isRecording ? false : isRecordingMOV,
+                isPulsing: isRecordingMOV,
+                palette: palette,
+                help: isRecordingMOV ? "Stop Recording".localized : AppShortcut.captureZone.hint,
+                isDisabled: overlay.isBusy && !overlay.isRecording
+            ) {
+                if overlay.isRecording {
+                    Task { await overlay.stopRecording() }
+                } else {
+                    shortcuts.recordingFormat = .mov
+                    overlay.showSelectionOverlay()
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .contentShape(Capsule())
-            .background(Capsule().fill(isHovered ? theme.glassHi : Color.clear))
+
+            // Record GIF
+            SegmentCaptureButton(
+                title: isRecordingGIF ? "Stop Recording".localized : (compact ? "GIF" : "Record GIF".localized),
+                shortcutHint: nil,
+                systemImage: nil,
+                showCoralDot: true,
+                isActive: isGIFMode || isRecordingGIF,
+                isPulsing: isRecordingGIF,
+                palette: palette,
+                help: isRecordingGIF ? "Stop Recording".localized : "Record GIF".localized,
+                isDisabled: overlay.isBusy && !overlay.isRecording
+            ) {
+                if overlay.isRecording {
+                    Task { await overlay.stopRecording() }
+                } else {
+                    shortcuts.recordingFormat = .gif
+                    overlay.showSelectionOverlay()
+                }
+            }
         }
-        .buttonStyle(GlassPressButtonStyle())
-        .focusEffectDisabled()
-        .disabled(url == nil)
-        .help(url == nil ? "Ready to capture".localized : "Click to copy file path".localized)
-        .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.16), value: isHovered)
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(palette.segmentBackground)
+        )
     }
 }
 
-private struct TopBarCapButton: View {
-    let icon: GlassIcon?
-    let recordDot: Bool
-    let isRecording: Bool
+private struct SegmentCaptureButton: View {
     let title: String
+    let shortcutHint: String?
+    let systemImage: String?
+    let showCoralDot: Bool
+    let isActive: Bool
+    let isPulsing: Bool
+    let palette: StudioPalette
     let help: String
     let isDisabled: Bool
     let action: () -> Void
 
     @State private var isHovered = false
-    @FocusState private var isFocused: Bool
-    @ObservedObject private var appearance = AppAppearance.shared
+    @State private var pulse = false
 
     var body: some View {
-        let theme = appearance.theme
         Button(action: action) {
             HStack(spacing: 5) {
-                if recordDot {
-                    if isRecording {
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(Color(hex: "ef4444"))
-                            .frame(width: 7, height: 7)
-                            .shadow(color: Color(hex: "ef4444").opacity(0.6), radius: 3)
-                    } else {
-                        Circle()
-                            .fill(Color(hex: "ef4444"))
-                            .frame(width: 7, height: 7)
-                            .shadow(color: Color(hex: "ef4444").opacity(0.6), radius: 3)
-                    }
-                } else if let icon {
-                    GlassIconView(icon: icon, size: 15)
+                if showCoralDot {
+                    Circle()
+                        .fill(palette.coral)
+                        .frame(width: 7, height: 7)
+                        .opacity(isPulsing ? (pulse ? 0.45 : 1.0) : 1.0)
+                        .scaleEffect(isPulsing ? (pulse ? 0.85 : 1.0) : 1.0)
+                        .onAppear {
+                            if isPulsing {
+                                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                                    pulse = true
+                                }
+                            }
+                        }
+                        .onChange(of: isPulsing) { _, active in
+                            if active {
+                                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                                    pulse = true
+                                }
+                            } else {
+                                withAnimation(.easeOut(duration: 0.15)) { pulse = false }
+                            }
+                        }
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 11.5, weight: .medium))
                 }
+
                 Text(title)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12, weight: isActive ? .semibold : .medium))
                     .lineLimit(1)
+
+                if let shortcutHint {
+                    Text(shortcutHint)
+                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                        .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
+                }
             }
-            .foregroundStyle(theme.textPrimary)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 5)
-            .contentShape(Capsule())
-            .background(Capsule().fill(isHovered ? theme.glassHi : Color.clear))
-            .overlay(Capsule().strokeBorder(theme.textPrimary.opacity(isFocused ? 0.35 : 0), lineWidth: 1))
+            .foregroundStyle(isActive || isHovered ? palette.textPrimary : palette.textSecondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .contentShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+            .background {
+                if isActive {
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        .fill(palette.segmentActive)
+                        .shadow(color: palette.segmentShadow, radius: 1.5, y: 1)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: 0.5)
+                        )
+                } else if isHovered {
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        .fill(palette.hoverBackground.opacity(0.6))
+                }
+            }
         }
-        .buttonStyle(GlassPressButtonStyle())
-        .focused($isFocused)
-        .focusEffectDisabled()
+        .buttonStyle(.plain)
         .disabled(isDisabled)
         .help(help)
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.15), value: isHovered)
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .animation(.easeOut(duration: 0.14), value: isActive)
     }
 }
 
 private struct DisplayChooserMenu: View {
     let isDisabled: Bool
+    let palette: StudioPalette
     @State private var isHovered = false
     @ObservedObject private var overlay = OverlayManager.shared
-    @ObservedObject private var appearance = AppAppearance.shared
     @ObservedObject private var localization = LocalizationManager.shared
 
     var body: some View {
-        let theme = appearance.theme
         Menu {
             Button("Any display".localized) { overlay.showScreenshotOverlay() }
             Divider()
@@ -233,13 +312,14 @@ private struct DisplayChooserMenu: View {
                 Button(screen.localizedName) { overlay.showScreenshotOverlay(on: screen) }
             }
         } label: {
-            GlassIconView(icon: .chevronDown, size: 9)
-                .foregroundStyle(theme.textSecondary)
-                .frame(width: 14, height: 24)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
+                .frame(width: 16, height: 22)
                 .contentShape(Rectangle())
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(isHovered ? theme.glassHi : Color.clear)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isHovered ? palette.hoverBackground : Color.clear)
                 )
         }
         .menuStyle(.borderlessButton)
@@ -252,40 +332,87 @@ private struct DisplayChooserMenu: View {
     }
 }
 
-private struct SettingsRoundButton: View {
-    let isOpen: Bool
+private struct DocumentTitleControl: View {
+    let url: URL?
+    let badge: String
+    let maxNameWidth: CGFloat
+    let showBadge: Bool
+    let palette: StudioPalette
     let action: () -> Void
+
     @State private var isHovered = false
-    @FocusState private var isFocused: Bool
-    @ObservedObject private var appearance = AppAppearance.shared
+    @ObservedObject private var localization = LocalizationManager.shared
 
     var body: some View {
-        let theme = appearance.theme
         Button(action: action) {
-            GlassIconView(icon: .gear, size: 15)
-                .foregroundStyle(theme.textPrimary)
-                .frame(width: 32, height: 32)
-                .contentShape(Circle())
-                .background(
-                    GlassSurfaceBackground(
-                        shape: Circle(),
-                        fill: (isHovered || isOpen) ? theme.glassHi : theme.glass,
-                        border: theme.glassBorder,
-                        specularTop: theme.glassSpecularTop,
-                        specularBottom: theme.glassSpecularBottom,
-                        shadow1: theme.capturePillShadow,
-                        frosted: true
-                    )
-                )
-                .overlay(Circle().strokeBorder(theme.textPrimary.opacity(isFocused ? 0.35 : 0), lineWidth: 1))
-                .scaleEffect(isHovered ? 1.04 : 1)
+            HStack(spacing: 8) {
+                Text(url?.lastPathComponent ?? "Ready to capture".localized)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: url == nil ? nil : maxNameWidth)
+
+                if showBadge && !badge.isEmpty {
+                    Text(badge)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(palette.textSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            Capsule()
+                                .fill(palette.segmentBackground)
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(palette.hairline, lineWidth: 0.5)
+                                )
+                        )
+                        .fixedSize()
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .contentShape(Capsule())
+            .background(Capsule().fill(isHovered ? palette.hoverBackground : Color.clear))
         }
-        .buttonStyle(GlassPressButtonStyle())
-        .focused($isFocused)
-        .focusEffectDisabled()
-        .accessibilityLabel("Settings".localized)
-        .help("Settings".localized)
+        .buttonStyle(.plain)
+        .disabled(url == nil)
+        .help(url == nil ? "Ready to capture".localized : "Click to copy file path".localized)
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.15), value: isHovered)
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+    }
+}
+
+private struct ToolbarIconButton: View {
+    let systemName: String
+    let isActive: Bool
+    let palette: StudioPalette
+    let help: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(isActive ? palette.accent : (isHovered ? palette.textPrimary : palette.textSecondary))
+                .frame(width: 30, height: 30)
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(isActive ? palette.accentSoft : (isHovered ? palette.hoverBackground : Color.clear))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(isActive ? palette.accent.opacity(0.22) : Color.clear, lineWidth: 0.5)
+                        )
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(help)
+        .help(help)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .animation(.easeOut(duration: 0.14), value: isActive)
     }
 }

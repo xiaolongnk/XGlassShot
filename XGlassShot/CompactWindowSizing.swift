@@ -1,18 +1,16 @@
 import SwiftUI
 import AppKit
 
-/// Configures the frameless luminous window and keeps it large enough to
-/// contain its native dialogs while matching the v3 prototype's 860×620 frame.
+/// Configures the native macOS Sequoia window chrome with a unified 52pt toolbar
+/// and spacious default canvas sized so 85%+ of the window belongs to the capture.
 struct CompactWindowSizing: NSViewRepresentable {
-    static let minimumSize = NSSize(width: 620, height: 520)
-    static let defaultSize = NSSize(width: 860, height: 620)
-    static let maximumSize = NSSize(width: 1200, height: 900)
-    static let topBarHeight: CGFloat = 54
+    static let minimumSize = NSSize(width: 680, height: 520)
+    static let defaultSize = NSSize(width: 1040, height: 680)
+    static let maximumSize = NSSize(width: 1440, height: 960)
+    static let topBarHeight: CGFloat = 52
 
     func makeNSView(context: Context) -> SizingView { SizingView() }
     func updateNSView(_ nsView: SizingView, context: Context) {
-        // SwiftUI re-evaluates this view on theme/appearance updates, which can
-        // make AppKit rebuild its titlebar; re-pin the traffic lights.
         nsView.refreshTrafficLights()
     }
 
@@ -26,8 +24,8 @@ struct CompactWindowSizing: NSViewRepresentable {
             configuredWindow = window
             window.identifier = NSUserInterfaceItemIdentifier("GlassCapMainWindow")
             window.tabbingMode = .disallowed
-            window.isOpaque = false
-            window.backgroundColor = .clear
+            window.isOpaque = true
+            window.backgroundColor = .windowBackgroundColor
             window.hasShadow = true
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
@@ -41,7 +39,6 @@ struct CompactWindowSizing: NSViewRepresentable {
 
             DispatchQueue.main.async { [weak self, weak window] in
                 guard let self, let window else { return }
-                // SwiftUI may replace its provisional identifier during attachment.
                 window.identifier = NSUserInterfaceItemIdentifier("GlassCapMainWindow")
                 window.styleMask.insert(.fullSizeContentView)
                 let top = window.frame.maxY
@@ -66,7 +63,6 @@ struct CompactWindowSizing: NSViewRepresentable {
             observers.forEach { NotificationCenter.default.removeObserver($0) }
         }
 
-        /// Re-pins whenever AppKit re-lays out or re-creates its titlebar chrome.
         private func installObservers(for window: NSWindow) {
             observers.forEach { NotificationCenter.default.removeObserver($0) }
             let center = NotificationCenter.default
@@ -92,16 +88,11 @@ struct CompactWindowSizing: NSViewRepresentable {
             })
         }
 
-        /// Public entry point used by SwiftUI updates and AppKit notifications.
         func refreshTrafficLights() {
             guard let window = configuredWindow ?? window else { return }
             centerTrafficLights(in: window)
         }
 
-        /// Vertically centers the native traffic lights in the 54pt top bar.
-        /// AppKit can restore its default 32pt titlebar container after key/main,
-        /// move, theme, or appearance updates, so re-apply the container, titlebar,
-        /// and button frames whenever any of them drift from the target geometry.
         private func centerTrafficLights(in window: NSWindow) {
             guard !window.styleMask.contains(.fullScreen),
                   let close = window.standardWindowButton(.closeButton),
@@ -116,9 +107,9 @@ struct CompactWindowSizing: NSViewRepresentable {
             let containerFrame = NSRect(x: 0, y: themeFrame.bounds.height - barHeight, width: width, height: barHeight)
             let titlebarFrame = NSRect(x: 0, y: 0, width: width, height: barHeight)
             let buttonY = (barHeight - close.frame.height) / 2
-            let closeFrame = NSRect(x: 18, y: buttonY, width: close.frame.width, height: close.frame.height)
-            let miniFrame = NSRect(x: 41, y: buttonY, width: mini.frame.width, height: mini.frame.height)
-            let zoomFrame = NSRect(x: 64, y: buttonY, width: zoom.frame.width, height: zoom.frame.height)
+            let closeFrame = NSRect(x: 16, y: buttonY, width: close.frame.width, height: close.frame.height)
+            let miniFrame = NSRect(x: 36, y: buttonY, width: mini.frame.width, height: mini.frame.height)
+            let zoomFrame = NSRect(x: 56, y: buttonY, width: zoom.frame.width, height: zoom.frame.height)
 
             let differs = !container.frame.equalTo(containerFrame)
                 || !titlebar.frame.equalTo(titlebarFrame)

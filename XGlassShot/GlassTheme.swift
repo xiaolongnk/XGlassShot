@@ -473,12 +473,12 @@ struct GlassThemePillBar: View {
 struct GlassThemeSwatchPicker: View {
     @ObservedObject private var appearance = AppAppearance.shared
     @ObservedObject private var localization = LocalizationManager.shared
-    var swatchWidth: CGFloat = 54
-    var swatchHeight: CGFloat = 30
+    @Environment(\.colorScheme) private var colorScheme
+    var swatchHeight: CGFloat = 34
 
     var body: some View {
-        let palette = appearance.theme
-        HStack(spacing: 6) {
+        let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
+        HStack(spacing: 10) {
             ForEach(GlassTheme.allCases) { option in
                 let selected = appearance.theme == option
                 Button {
@@ -486,23 +486,27 @@ struct GlassThemeSwatchPicker: View {
                         appearance.selectTheme(option)
                     }
                 } label: {
-                    VStack(spacing: 4) {
-                        option.swatchGradient
-                            .frame(width: swatchWidth, height: swatchHeight)
+                    VStack(spacing: 5) {
+                        option.swatchGradient(forDarkMode: palette.isDark)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: swatchHeight)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(selected ? palette.textPrimary : palette.glassEdge,
-                                                  lineWidth: selected ? 2 : 1)
+                                    .strokeBorder(
+                                        selected ? palette.accent : palette.border,
+                                        lineWidth: selected ? 2 : 1
+                                    )
                             )
-                            .shadow(color: Color.black.opacity(selected ? 0.16 : 0), radius: 4, y: 2)
+                            .shadow(color: selected ? palette.accent.opacity(0.24) : .clear, radius: 4, y: 2)
                         Text(option.title)
-                            .font(.system(size: 8.5, weight: selected ? .semibold : .regular))
+                            .font(.system(size: 10, weight: selected ? .semibold : .regular))
                             .foregroundStyle(selected ? palette.textPrimary : palette.textSecondary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.55)
-                            .frame(width: swatchWidth)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity)
                     }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(GlassPressButtonStyle())
                 .focusEffectDisabled()
@@ -511,6 +515,7 @@ struct GlassThemeSwatchPicker: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        .frame(maxWidth: .infinity)
         .animation(.easeOut(duration: 0.16), value: appearance.theme)
     }
 }

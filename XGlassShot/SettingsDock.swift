@@ -15,7 +15,7 @@ struct SettingsDock: View {
 
     var body: some View {
         let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             Text("Settings".localized)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(palette.textPrimary)
@@ -25,15 +25,16 @@ struct SettingsDock: View {
             ScrollView {
                 VStack(spacing: 0) {
                     switch presentation.tab {
-                    case .general: generalSettings
-                    case .appearance: appearanceSettings
-                    case .capture: captureSettings
-                    case .saving: savingSettings
+                    case .general: generalSettings(palette: palette)
+                    case .appearance: appearanceSettings(palette: palette)
+                    case .capture: captureSettings(palette: palette)
+                    case .saving: savingSettings(palette: palette)
                     case .shortcuts: KeyboardShortcutsView(shortcutsManager: shortcutsManager)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollContentBackground(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -55,10 +56,12 @@ struct SettingsDock: View {
                 Button("Done".localized) { dismiss() }
                     .keyboardShortcut(.defaultAction)
                     .modifier(CaptureActionStyle(prominent: true))
+                    .tint(palette.accent)
             }
         }
-        .padding(16)
-        .frame(width: 470, height: 400)
+        .padding(20)
+        .frame(minWidth: 560, idealWidth: 580, minHeight: 420, idealHeight: 450)
+        .tint(palette.accent)
         .background(palette.windowBackground)
         .preferredColorScheme(appearance.preferredColorScheme)
         .onChange(of: presentation.savingFocusRequest) { _, _ in
@@ -117,7 +120,7 @@ struct SettingsDock: View {
         }
     }
 
-    private var generalSettings: some View {
+    private func generalSettings(palette: StudioPalette) -> some View {
         Group {
             SettingsRow("Language".localized) {
                 Picker("Language".localized, selection: $localization.currentLanguage) {
@@ -129,7 +132,11 @@ struct SettingsDock: View {
                 Toggle("Launch at login".localized, isOn: Binding(
                     get: { launch.isAutoStartEnabled },
                     set: { if $0 { launch.register() } else { launch.unregister() } }
-                )).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(palette.accent)
             }
             Divider()
             SettingsRow("XGlassShot") {
@@ -140,41 +147,57 @@ struct SettingsDock: View {
         }
     }
 
-    private var appearanceSettings: some View {
+    private func appearanceSettings(palette: StudioPalette) -> some View {
         Group {
             SettingsRow("Appearance".localized) {
                 Picker("Appearance".localized, selection: $appearance.mode) {
                     ForEach(AppAppearance.Mode.allCases) { mode in Text(mode.title).tag(mode) }
                 }
-                .pickerStyle(.segmented).labelsHidden()
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .tint(palette.accent)
             }
             Divider()
-            SettingsRow("Theme".localized) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Theme".localized)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
                 GlassThemeSwatchPicker()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 12)
             Divider()
             SettingsRow("Transparency".localized) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Slider(value: $appearance.transparency, in: 0...0.8, step: 0.05)
+                        .tint(palette.accent)
                         .accessibilityLabel("Transparency".localized)
                     Text(appearance.transparency, format: .percent.precision(.fractionLength(0)))
-                        .monospacedDigit().frame(width: 32, alignment: .trailing)
+                        .font(.system(size: 12, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textPrimary)
+                        .frame(width: 44, alignment: .trailing)
                 }
                 .disabled(reduceTransparency)
                 .help("Only the glass background changes; captures stay clear.".localized)
             }
             if reduceTransparency {
                 Text("Reduce Transparency is enabled in macOS.".localized)
-                    .font(.system(size: 10)).foregroundStyle(.secondary).padding(.bottom, 8)
+                    .font(.system(size: 10))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 10)
             } else {
                 Text("Only the glass background changes; captures stay clear.".localized)
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
+                    .font(.system(size: 10))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 10)
             }
         }
     }
 
-    private var captureSettings: some View {
+    private func captureSettings(palette: StudioPalette) -> some View {
         Group {
             SettingsRow("Image quality".localized) {
                 Picker("Image quality".localized, selection: $shortcutsManager.captureQuality) {
@@ -184,7 +207,7 @@ struct SettingsDock: View {
                 }.labelsHidden()
             }
             Text(AppShortcut.toggleQuality.hint)
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
             Divider()
             SettingsRow("Record Format".localized) {
@@ -195,21 +218,22 @@ struct SettingsDock: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .tint(palette.accent)
             }
             Divider()
             SettingsRow("Capture sound".localized) {
                 Toggle("Capture sound".localized, isOn: $storageManager.playCaptureSound)
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
             }
             Divider()
             SettingsRow("Image border".localized) {
                 Toggle("Image border".localized, isOn: $storageManager.addScreenshotOutline)
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
             }
         }
     }
 
-    private var savingSettings: some View {
+    private func savingSettings(palette: StudioPalette) -> some View {
         Group {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -227,7 +251,7 @@ struct SettingsDock: View {
                     .disabled(isChoosingDirectory)
                 }
                 Text(storageManager.defaultSaveDirectory.path)
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                    .font(.system(size: 10)).foregroundStyle(palette.textSecondary)
                     .textSelection(.enabled).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }.padding(.vertical, 12)
             Divider()
@@ -239,12 +263,12 @@ struct SettingsDock: View {
                     .onSubmit { dismiss() }
             }
             Text((CaptureFileStore.sanitizedPrefix(shortcutsManager.currentPrefix).isEmpty ? "" : CaptureFileStore.sanitizedPrefix(shortcutsManager.currentPrefix) + "_") + "YYYYMMDD-HHmmss-SSS-id.png")
-                .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+                .font(.system(size: 10, design: .monospaced)).foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading).lineLimit(2).padding(.bottom, 10)
             Divider()
             SettingsRow("Ask where to save".localized) {
                 Toggle("Ask where to save".localized, isOn: $storageManager.alwaysAskWhereToSave)
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
             }
         }
         .font(.system(size: 12))

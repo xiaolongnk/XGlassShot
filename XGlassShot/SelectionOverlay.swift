@@ -178,20 +178,6 @@ struct SelectionOverlayView: View {
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .allowsHitTesting(false)
                 }
-                VStack {
-                    HStack {
-                        Label(screen.localizedName, systemImage: "display")
-                        Spacer()
-                        Text("Drag to select · Return to capture · Esc to cancel".localized)
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                    .padding(20)
-                    Spacer()
-                }
-                .allowsHitTesting(false)
-                .zIndex(1)
                 // Dimmed background
                 Color.black.opacity(0.3)
                     .ignoresSafeArea()

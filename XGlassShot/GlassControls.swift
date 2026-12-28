@@ -412,12 +412,13 @@ final class ToastPresenter: ObservableObject {
     @Published private(set) var item: Item?
     private var dismissTask: Task<Void, Never>?
 
-    func show(_ text: String, style: Style = .success) {
+    func show(_ text: String, style: Style = .success, duration: TimeInterval = 1.8) {
         dismissTask?.cancel()
         let newItem = Item(text: text, style: style)
         item = newItem
         dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1.8))
+            let nanoseconds = UInt64(max(0.05, duration) * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: nanoseconds)
             guard !Task.isCancelled else { return }
             if self?.item?.id == newItem.id { self?.item = nil }
         }

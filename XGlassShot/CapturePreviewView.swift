@@ -6,12 +6,16 @@ struct CapturePreviewView: View {
     @ObservedObject var storageManager: StorageManager
     @ObservedObject var toast: ToastPresenter
     @Binding var showSidebar: Bool
+    @Binding var showTextRail: Bool
+
+    @AppStorage(GlassCapPreferences.clickHistoryToCopyKey) private var clickHistoryToCopy = true
 
     @ObservedObject private var overlayManager = OverlayManager.shared
     @ObservedObject private var localization = LocalizationManager.shared
     @ObservedObject private var historyManager = ClipboardRegisterManager.shared
     @ObservedObject private var shortcuts = ShortcutsManager.shared
     @ObservedObject private var appearance = AppAppearance.shared
+    @ObservedObject private var clipboardStore = ClipboardHistoryStore.shared
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -70,6 +74,16 @@ struct CapturePreviewView: View {
                         .frame(width: size.width, height: size.height, alignment: .bottom)
                 }
                 .frame(width: size.width, height: size.height)
+            }
+
+            // Symmetric Collapsible Right Text Clipboard Rail (zero overlap with canvas)
+            if showTextRail {
+                TextClipboardRailView(
+                    store: clipboardStore,
+                    toast: toast,
+                    palette: palette
+                )
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
         .sheet(item: $beautifulExport) { request in
@@ -131,7 +145,15 @@ struct CapturePreviewView: View {
                                 image: historyManager.historyThumbnail(for: entry.url),
                                 isActive: displayedURL.map { CaptureHistory.normalizedURL($0) == entry.url } ?? false,
                                 palette: palette,
-                                onTap: { historyManager.preview(entry.url) }
+                                onTap: {
+                                    let copied = historyManager.selectHistoryItem(
+                                        entry.url,
+                                        copyImmediately: clickHistoryToCopy
+                                    )
+                                    if copied {
+                                        toast.show("Copied".localized, duration: 0.8)
+                                    }
+                                }
                             )
                             .task(id: entry.url) {
                                 historyManager.requestHistoryThumbnail(for: entry.url)

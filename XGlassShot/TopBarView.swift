@@ -7,6 +7,7 @@ import AppKit
 /// - Right: Collapsible History Sidebar toggle, Light/Dark quick toggle, and single Settings Gear
 struct TopBarView: View {
     @Binding var showSidebar: Bool
+    @Binding var showTextRail: Bool
     @ObservedObject var toast: ToastPresenter
 
     @ObservedObject private var storage = StorageManager.shared
@@ -95,6 +96,17 @@ struct TopBarView: View {
                     }
 
                     ToolbarIconButton(
+                        systemName: "sidebar.right",
+                        isActive: showTextRail,
+                        palette: palette,
+                        help: (showTextRail ? "Hide clipboard" : "Show clipboard").localized
+                    ) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                            showTextRail.toggle()
+                        }
+                    }
+
+                    ToolbarIconButton(
                         systemName: colorScheme == .dark ? "sun.max" : "moon",
                         isActive: false,
                         palette: palette,
@@ -152,7 +164,7 @@ struct TopBarView: View {
             HStack(spacing: 0) {
                 SegmentCaptureButton(
                     title: "Screenshot".localized,
-                    shortcutHint: compact ? nil : "⌘⇧2",
+                    shortcutHint: compact ? nil : AppShortcut.captureScreenshot.shortcutText,
                     systemImage: "viewfinder",
                     showCoralDot: false,
                     isActive: false,
@@ -170,7 +182,7 @@ struct TopBarView: View {
             // Record MOV
             SegmentCaptureButton(
                 title: isRecordingMOV ? "Stop Recording".localized : (compact ? "MOV" : "Record MOV".localized),
-                shortcutHint: (compact || isRecordingMOV) ? nil : nil,
+                shortcutHint: (compact || isRecordingMOV) ? nil : AppShortcut.captureZone.shortcutText,
                 systemImage: isRecordingMOV ? "stop.fill" : "video",
                 showCoralDot: isRecordingMOV,
                 isActive: !isGIFMode && !overlay.isRecording ? false : isRecordingMOV,
@@ -190,7 +202,7 @@ struct TopBarView: View {
             // Record GIF
             SegmentCaptureButton(
                 title: isRecordingGIF ? "Stop Recording".localized : (compact ? "GIF" : "Record GIF".localized),
-                shortcutHint: nil,
+                shortcutHint: (compact || isRecordingGIF) ? nil : AppShortcut.captureGIF.shortcutText,
                 systemImage: nil,
                 showCoralDot: true,
                 isActive: isGIFMode || isRecordingGIF,

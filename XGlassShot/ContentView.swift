@@ -7,18 +7,21 @@ struct ContentView: View {
     @ObservedObject private var appearance = AppAppearance.shared
     @ObservedObject private var settings = SettingsPresentation.shared
     @ObservedObject private var localization = LocalizationManager.shared
+    @ObservedObject private var onboarding = OnboardingPresentation.shared
     @StateObject private var toast = ToastPresenter()
     @State private var showSidebar = false
+    @State private var showTextRail = false
 
     var body: some View {
         ZStack {
             GlassSurface()
             VStack(spacing: 0) {
-                TopBarView(showSidebar: $showSidebar, toast: toast)
+                TopBarView(showSidebar: $showSidebar, showTextRail: $showTextRail, toast: toast)
                 CapturePreviewView(
                     storageManager: storage,
                     toast: toast,
-                    showSidebar: $showSidebar
+                    showSidebar: $showSidebar,
+                    showTextRail: $showTextRail
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -38,11 +41,27 @@ struct ContentView: View {
         .sheet(isPresented: $settings.isPresented) {
             SettingsDock(storageManager: storage, shortcutsManager: ShortcutsManager.shared)
         }
+        .sheet(isPresented: $onboarding.isPresented) {
+            GlassCapOnboardingView()
+        }
         .onAppear {
             PlaybackControlsGuard.shared.update(
                 settingsPresented: settings.isPresented,
                 preferencesPresented: false
             )
+            if ProcessInfo.processInfo.environment["GLASSCAP_AUDIT_RAILS"] == "1" {
+                showSidebar = true
+                showTextRail = true
+            }
+            if let tab = ProcessInfo.processInfo.environment["GLASSCAP_AUDIT_SETTINGS"] {
+                let requested = SettingsPresentation.Tab(rawValue: tab) ?? .general
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    SettingsPresentation.shared.show(requested)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                onboarding.presentIfNeeded()
+            }
         }
         .onChange(of: settings.isPresented) { _, presented in
             PlaybackControlsGuard.shared.update(
@@ -60,11 +79,23 @@ struct CaptureMenuCommands: Commands {
         CommandMenu("Capture".localized) {
             Button("Screenshot".localized) { overlay.showScreenshotOverlay() }
                 .globalKeyboardShortcut(AppShortcut.captureScreenshot.name).disabled(overlay.isBusy)
-            Button(overlay.isRecording ? "Stop Recording".localized : "Record".localized) {
+            Button(overlay.isRecording ? "Stop Recording".localized : "Record MOV".localized) {
                 if overlay.isRecording { Task { await overlay.stopRecording() } }
-                else { overlay.showSelectionOverlay() }
+                else {
+                    ShortcutsManager.shared.recordingFormat = .mov
+                    overlay.showSelectionOverlay()
+                }
             }
             .globalKeyboardShortcut(AppShortcut.captureZone.name)
+            .disabled(overlay.isBusy && !overlay.isRecording)
+            Button(overlay.isRecording ? "Stop Recording".localized : "Record GIF".localized) {
+                if overlay.isRecording { Task { await overlay.stopRecording() } }
+                else {
+                    ShortcutsManager.shared.recordingFormat = .gif
+                    overlay.showSelectionOverlay()
+                }
+            }
+            .globalKeyboardShortcut(AppShortcut.captureGIF.name)
             .disabled(overlay.isBusy && !overlay.isRecording)
             Divider()
             Button("Toggle quality".localized) { ShortcutsManager.shared.toggleQuality() }

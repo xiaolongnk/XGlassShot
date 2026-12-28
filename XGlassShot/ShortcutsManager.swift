@@ -64,35 +64,35 @@ enum CaptureQuality: String, CaseIterable {
     }
 }
 
-// MARK: - App Shortcuts
+// MARK: - App Shortcuts (KeyboardShortcuts bridge)
 
-enum AppShortcut: String, CaseIterable {
-    case captureScreenshot = "captureScreenshot"
-    case captureZone = "captureZone"
-    case toggleQuality = "toggleQuality"
-    case changePrefix = "changePrefix"
-
+extension AppShortcut {
     var name: KeyboardShortcuts.Name {
         KeyboardShortcuts.Name(rawValue, initial: defaultShortcut)
     }
 
-    var defaultShortcut: KeyboardShortcuts.Shortcut {
-        switch self {
-        case .captureScreenshot: return .init(.two, modifiers: [.command, .shift])
-        case .captureZone: return .init(.one, modifiers: [.command, .shift])
-        case .toggleQuality: return .init(.q, modifiers: [.control, .shift])
-        case .changePrefix: return .init(.l, modifiers: [.command, .shift])
+    private var defaultKey: KeyboardShortcuts.Key {
+        switch defaultCombo.key {
+        case "1": return .one
+        case "2": return .two
+        case "4": return .four
+        case "5": return .five
+        case "q": return .q
+        case "l": return .l
+        default: return .one
         }
     }
 
-    var title: String {
-        switch self {
-        case .captureZone: return "Record".localized
-        case .captureScreenshot: return "Screenshot".localized
-        case .toggleQuality: return "Toggle quality".localized
-        case .changePrefix: return "Filename prefix".localized
-        }
+    var defaultShortcut: KeyboardShortcuts.Shortcut {
+        var modifiers: NSEvent.ModifierFlags = []
+        if defaultCombo.modifiers.contains(.command) { modifiers.insert(.command) }
+        if defaultCombo.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        if defaultCombo.modifiers.contains(.control) { modifiers.insert(.control) }
+        if defaultCombo.modifiers.contains(.option) { modifiers.insert(.option) }
+        return .init(defaultKey, modifiers: modifiers)
     }
+
+    var title: String { titleKey.localized }
 
     var shortcutText: String {
         KeyboardShortcuts.getShortcut(for: name)?.description ?? "—"
@@ -187,9 +187,14 @@ final class ShortcutsManager: ObservableObject {
     }
 
     private func setupShortcuts() {
-        // Capture Zone (Recording): Cmd+Shift+1
+        // Record MOV: Cmd+Shift+4
         KeyboardShortcuts.onKeyUp(for: AppShortcut.captureZone.name) { [weak self] in
             self?.handleCaptureZone()
+        }
+
+        // Record GIF: Cmd+Shift+5
+        KeyboardShortcuts.onKeyUp(for: AppShortcut.captureGIF.name) { [weak self] in
+            self?.handleCaptureGIF()
         }
 
         // Capture Screenshot: Cmd+Shift+2
@@ -210,6 +215,13 @@ final class ShortcutsManager: ObservableObject {
 
     private func handleCaptureZone() {
         SettingsPresentation.shared.isPresented = false
+        recordingFormat = .mov
+        OverlayManager.shared.showSelectionOverlay()
+    }
+
+    private func handleCaptureGIF() {
+        SettingsPresentation.shared.isPresented = false
+        recordingFormat = .gif
         OverlayManager.shared.showSelectionOverlay()
     }
 

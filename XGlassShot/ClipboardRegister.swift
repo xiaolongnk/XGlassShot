@@ -143,6 +143,19 @@ final class ClipboardRegisterManager: ObservableObject {
         return loadPreview(entry)
     }
 
+    /// Selects a history card. When the single-click copy preference is enabled, also copies
+    /// the capture to the pasteboard in the same click.
+    @discardableResult
+    func selectHistoryItem(
+        _ url: URL,
+        copyImmediately: Bool,
+        to pasteboard: NSPasteboard = .general
+    ) -> Bool {
+        guard preview(url) else { return false }
+        guard copyImmediately else { return false }
+        return copyImage(at: url, to: pasteboard)
+    }
+
     private func loadPreview(_ entry: CaptureHistoryEntry) -> Bool {
         let url = resolvedURL(for: entry)
         let accessed = url.startAccessingSecurityScopedResource()

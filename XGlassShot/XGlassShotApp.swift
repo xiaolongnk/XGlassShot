@@ -19,6 +19,7 @@ struct XGlassShotApp: App {
         _ = PermissionManager.shared
         _ = StorageManager.shared
         _ = AppAppearance.shared
+        _ = ClipboardHistoryStore.shared
 
     }
     

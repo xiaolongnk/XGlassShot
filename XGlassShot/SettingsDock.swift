@@ -7,6 +7,8 @@ struct SettingsDock: View {
     @ObservedObject private var presentation = SettingsPresentation.shared
     @ObservedObject private var launch = LaunchManager.shared
     @ObservedObject private var localization = LocalizationManager.shared
+    @ObservedObject private var clipboardStore = ClipboardHistoryStore.shared
+    @AppStorage(GlassCapPreferences.clickHistoryToCopyKey) private var clickHistoryToCopy = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -60,7 +62,7 @@ struct SettingsDock: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 560, idealWidth: 580, minHeight: 420, idealHeight: 450)
+        .frame(minWidth: 560, idealWidth: 600, minHeight: 460, idealHeight: 520)
         .tint(palette.accent)
         .background(palette.windowBackground)
         .preferredColorScheme(appearance.preferredColorScheme)
@@ -139,12 +141,87 @@ struct SettingsDock: View {
                 .tint(palette.accent)
             }
             Divider()
+            SettingsRow("Click history item to copy immediately".localized) {
+                Toggle("Click history item to copy immediately".localized, isOn: $clickHistoryToCopy)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .tint(palette.accent)
+            }
+            Divider()
+            SettingsRow("Text clipboard limit".localized) {
+                HStack(spacing: 8) {
+                    Picker("Text clipboard limit".localized, selection: Binding(
+                        get: { clipboardStore.maxItems },
+                        set: { clipboardStore.setMaxItems($0) }
+                    )) {
+                        ForEach(GlassCapPreferences.supportedTextClipboardLimits, id: \.self) { limit in
+                            Text("\(limit)").tag(limit)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 80)
+
+                    Button("Clear All".localized) {
+                        clipboardStore.clearAll()
+                    }
+                    .controlSize(.small)
+                    .disabled(clipboardStore.entries.isEmpty)
+                }
+            }
+            Divider()
+            SettingsRow("Shortcuts".localized) {
+                HStack(spacing: 8) {
+                    shortcutBadge(title: "Screenshot".localized, keys: AppShortcut.captureScreenshot.shortcutText, palette: palette)
+                    shortcutBadge(title: "MOV", keys: AppShortcut.captureZone.shortcutText, palette: palette)
+                    shortcutBadge(title: "GIF", keys: AppShortcut.captureGIF.shortcutText, palette: palette)
+                    Button("Edit".localized) {
+                        presentation.tab = .shortcuts
+                    }
+                    .controlSize(.small)
+                }
+            }
+            Divider()
+            SettingsRow("Onboarding".localized) {
+                Button("Replay Onboarding".localized) {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        OnboardingPresentation.shared.show()
+                    }
+                }
+                .controlSize(.small)
+            }
+            Divider()
             SettingsRow("XGlassShot") {
                 Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") + ")")
                     .foregroundStyle(.secondary)
                     .help(Bundle.main.infoDictionary?["GlassCapSourceRevision"] as? String ?? "")
             }
         }
+    }
+
+    private func shortcutBadge(title: String, keys: String, palette: StudioPalette) -> some View {
+        HStack(spacing: 3) {
+            Text(title)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+            Text(keys)
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2.5)
+        .background(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(palette.segmentBackground)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 0.5)
+                )
+        )
+        .fixedSize()
     }
 
     private func appearanceSettings(palette: StudioPalette) -> some View {

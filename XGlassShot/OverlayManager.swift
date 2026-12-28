@@ -102,13 +102,13 @@ final class OverlayManager: ObservableObject {
         if alert.runModal() == .alertFirstButtonReturn { PermissionManager.shared.openSystemSettings() }
     }
 
-    private func captureConfirmed(rect: CGRect, annotations: [CGRect], screen: NSScreen, snapshot: CGImage?) {
+    private func captureConfirmed(rect: CGRect, annotations: [CaptureAnnotation], screen: NSScreen, snapshot: CGImage?) {
         guard let intent = session.confirm() else { return }
         let quality = ShortcutsManager.shared.captureQuality
         Task { await finishCapture(intent, rect: rect, annotations: annotations, screen: screen, snapshot: snapshot, quality: quality) }
     }
 
-    private func finishCapture(_ intent: CaptureIntent, rect: CGRect, annotations: [CGRect], screen: NSScreen, snapshot: CGImage?, quality: CaptureQuality) async {
+    private func finishCapture(_ intent: CaptureIntent, rect: CGRect, annotations: [CaptureAnnotation], screen: NSScreen, snapshot: CGImage?, quality: CaptureQuality) async {
         // Keep the operation locked until capture and saving finish.
         do {
             switch intent {

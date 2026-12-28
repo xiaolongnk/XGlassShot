@@ -115,7 +115,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
 
-    func saveScreenshot(snapshot: CGImage, region: CGRect, annotations: [CGRect], screen: NSScreen, quality: CaptureQuality) async throws -> URL {
+    func saveScreenshot(snapshot: CGImage, region: CGRect, annotations: [CaptureAnnotation], screen: NSScreen, quality: CaptureQuality) async throws -> URL {
         let pixels = try CaptureGeometry.pixels(
             for: region, displaySize: screen.frame.size,
             imageSize: CGSize(width: snapshot.width, height: snapshot.height)
@@ -151,11 +151,13 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             }
         }
         
-        // Draw annotations
+        // Burn annotations into the final image with the pure CoreGraphics renderer
         if !annotations.isEmpty {
-            if let annotatedImage = drawAnnotations(on: finalImage, annotations: annotations, scaleFactor: scaleFactor) {
-                finalImage = annotatedImage
-            }
+            finalImage = CaptureAnnotationRenderer.render(
+                annotations: annotations,
+                onto: finalImage,
+                scaleFactor: scaleFactor
+            )
         }
 
         // Convert to PNG data first (deep copy/serialization)
@@ -237,58 +239,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 
         return context.makeImage()
     }
-    
-    /// Draws red rectangle annotations on the image
-    private func drawAnnotations(on cgImage: CGImage, annotations: [CGRect], scaleFactor: CGFloat) -> CGImage? {
-        let width = cgImage.width
-        let height = cgImage.height
-        let rect = CGRect(x: 0, y: 0, width: width, height: height)
 
-        // Create context
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)
-        
-        guard let context = CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo.rawValue
-        ) else {
-            return nil
-        }
-
-        // Draw original image
-        context.draw(cgImage, in: rect)
-        
-        // Setup for drawing annotations
-        context.setStrokeColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0) // Red
-        context.setLineWidth(2.0 * scaleFactor) // Scale line width with quality
-        
-        for annotation in annotations {
-             // Annotation rects are relative to the capture region (0,0 at top-left of selection)
-             // We just need to scale them to the capture resolution
-             // Flip Y coordinates because Core Graphics origin is bottom-left, SwiftUI is top-left
-             let scaledHeight = annotation.height * scaleFactor
-             let scaledY = CGFloat(height) - (annotation.origin.y * scaleFactor) - scaledHeight
-             
-             let scaledRect = CGRect(
-                x: annotation.origin.x * scaleFactor,
-                y: scaledY,
-                width: annotation.width * scaleFactor,
-                height: scaledHeight
-             )
-             
-             let path = CGPath(rect: scaledRect, transform: nil)
-             context.addPath(path)
-        }
-        
-        context.strokePath()
-
-        return context.makeImage()
-    }
 }
 
 enum ScreenRecorderError: LocalizedError {

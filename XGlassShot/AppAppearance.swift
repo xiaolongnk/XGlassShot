@@ -50,7 +50,7 @@ final class AppAppearance: ObservableObject {
     /// Changes the background tint, never the opacity of text or screenshot pixels.
     @Published var transparency: Double {
         didSet {
-            let bounded = min(0.8, max(0, transparency.isFinite ? transparency : 0.35))
+            let bounded = GlassCapBackdropOpacity.clampedTransparency(transparency)
             if transparency != bounded { transparency = bounded; return }
             defaults.set(bounded, forKey: "glassTransparency")
         }
@@ -64,8 +64,8 @@ final class AppAppearance: ObservableObject {
         }
         mode = Mode(rawValue: defaults.string(forKey: "appearanceMode") ?? "system") ?? .system
         theme = GlassTheme.fromPersistedRawValue(defaults.string(forKey: "glassTheme"))
-        let saved = defaults.object(forKey: "glassTransparency") as? Double ?? 0.35
-        transparency = min(0.8, max(0, saved.isFinite ? saved : 0.35))
+        let saved = defaults.object(forKey: "glassTransparency") as? Double ?? GlassCapBackdropOpacity.defaultTransparency
+        transparency = GlassCapBackdropOpacity.clampedTransparency(saved)
         apply()
     }
 

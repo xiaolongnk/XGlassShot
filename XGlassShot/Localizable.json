@@ -237,7 +237,19 @@
     "Accessibility": "Accessibility",
     "Granted": "Granted",
     "Needs Permission": "Needs Permission",
-    "Get Started": "Get Started"
+    "Get Started": "Get Started",
+    "May conflict with %@ (%@)": "May conflict with %@ (%@)",
+    "macOS Screenshot": "macOS Screenshot",
+    "macOS Screen Recording": "macOS Screen Recording",
+    "macOS System Shortcut": "macOS System Shortcut",
+    "Spotlight": "Spotlight",
+    "Lock Screen": "Lock Screen",
+    "Quit App": "Quit App",
+    "Close Window": "Close Window",
+    "Hide App": "Hide App",
+    "Cut": "Cut",
+    "Paste": "Paste",
+    "Shortcut occupied by another app": "Shortcut occupied by another app"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -477,7 +489,19 @@
     "Accessibility": "辅助功能",
     "Granted": "已授权",
     "Needs Permission": "需要授权",
-    "Get Started": "开始使用"
+    "Get Started": "开始使用",
+    "May conflict with %@ (%@)": "可能与 %@ (%@) 冲突",
+    "macOS Screenshot": "macOS 截图",
+    "macOS Screen Recording": "macOS 录屏",
+    "macOS System Shortcut": "macOS 系统快捷键",
+    "Spotlight": "聚焦搜索",
+    "Lock Screen": "锁定屏幕",
+    "Quit App": "退出应用",
+    "Close Window": "关闭窗口",
+    "Hide App": "隐藏应用",
+    "Cut": "剪切",
+    "Paste": "粘贴",
+    "Shortcut occupied by another app": "快捷键已被其他应用占用"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -717,7 +741,19 @@
     "Accessibility": "アクセシビリティ",
     "Granted": "許可済み",
     "Needs Permission": "許可が必要",
-    "Get Started": "はじめる"
+    "Get Started": "はじめる",
+    "May conflict with %@ (%@)": "%@ (%@) と競合する可能性があります",
+    "macOS Screenshot": "macOS スクリーンショット",
+    "macOS Screen Recording": "macOS 画面収録",
+    "macOS System Shortcut": "macOS システムショートカット",
+    "Spotlight": "Spotlight",
+    "Lock Screen": "画面をロック",
+    "Quit App": "アプリを終了",
+    "Close Window": "ウインドウを閉じる",
+    "Hide App": "アプリを隠す",
+    "Cut": "カット",
+    "Paste": "ペースト",
+    "Shortcut occupied by another app": "ショートカットは他のアプリで使用中です"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -957,7 +993,19 @@
     "Accessibility": "Accesibilidad",
     "Granted": "Concedido",
     "Needs Permission": "Requiere permiso",
-    "Get Started": "Empezar"
+    "Get Started": "Empezar",
+    "May conflict with %@ (%@)": "Puede entrar en conflicto con %@ (%@)",
+    "macOS Screenshot": "Captura de pantalla de macOS",
+    "macOS Screen Recording": "Grabación de pantalla de macOS",
+    "macOS System Shortcut": "Atajo del sistema macOS",
+    "Spotlight": "Spotlight",
+    "Lock Screen": "Bloquear pantalla",
+    "Quit App": "Salir de la app",
+    "Close Window": "Cerrar ventana",
+    "Hide App": "Ocultar app",
+    "Cut": "Cortar",
+    "Paste": "Pegar",
+    "Shortcut occupied by another app": "Atajo ocupado por otra app"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1197,7 +1245,19 @@
     "Accessibility": "Accessibilité",
     "Granted": "Accordé",
     "Needs Permission": "Autorisation requise",
-    "Get Started": "Commencer"
+    "Get Started": "Commencer",
+    "May conflict with %@ (%@)": "Peut entrer en conflit avec %@ (%@)",
+    "macOS Screenshot": "Capture d'écran macOS",
+    "macOS Screen Recording": "Enregistrement d'écran macOS",
+    "macOS System Shortcut": "Raccourci système macOS",
+    "Spotlight": "Spotlight",
+    "Lock Screen": "Verrouiller l'écran",
+    "Quit App": "Quitter l'app",
+    "Close Window": "Fermer la fenêtre",
+    "Hide App": "Masquer l'app",
+    "Cut": "Couper",
+    "Paste": "Coller",
+    "Shortcut occupied by another app": "Raccourci utilisé par une autre app"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1437,7 +1497,19 @@
     "Accessibility": "Bedienungshilfen",
     "Granted": "Erteilt",
     "Needs Permission": "Berechtigung nötig",
-    "Get Started": "Loslegen"
+    "Get Started": "Loslegen",
+    "May conflict with %@ (%@)": "Möglicher Konflikt mit %@ (%@)",
+    "macOS Screenshot": "macOS-Bildschirmfoto",
+    "macOS Screen Recording": "macOS-Bildschirmaufnahme",
+    "macOS System Shortcut": "macOS-Systemkurzbefehl",
+    "Spotlight": "Spotlight",
+    "Lock Screen": "Bildschirm sperren",
+    "Quit App": "App beenden",
+    "Close Window": "Fenster schließen",
+    "Hide App": "App ausblenden",
+    "Cut": "Ausschneiden",
+    "Paste": "Einsetzen",
+    "Shortcut occupied by another app": "Kurzbefehl wird von einer anderen App verwendet"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1677,7 +1749,19 @@
     "Accessibility": "손쉬운 사용",
     "Granted": "허용됨",
     "Needs Permission": "권한 필요",
-    "Get Started": "시작하기"
+    "Get Started": "시작하기",
+    "May conflict with %@ (%@)": "%@ (%@)와(과) 충돌할 수 있습니다",
+    "macOS Screenshot": "macOS 스크린샷",
+    "macOS Screen Recording": "macOS 화면 기록",
+    "macOS System Shortcut": "macOS 시스템 단축키",
+    "Spotlight": "Spotlight",
+    "Lock Screen": "화면 잠금",
+    "Quit App": "앱 종료",
+    "Close Window": "윈도우 닫기",
+    "Hide App": "앱 가리기",
+    "Cut": "오려두기",
+    "Paste": "붙여넣기",
+    "Shortcut occupied by another app": "다른 앱에서 사용 중인 단축키입니다"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -1920,7 +2004,19 @@
     "Accessibility": "輔助使用",
     "Granted": "已授權",
     "Needs Permission": "需要授權",
-    "Get Started": "開始使用"
+    "Get Started": "開始使用",
+    "May conflict with %@ (%@)": "可能與 %@ (%@) 衝突",
+    "macOS Screenshot": "macOS 截圖",
+    "macOS Screen Recording": "macOS 螢幕錄影",
+    "macOS System Shortcut": "macOS 系統快捷鍵",
+    "Spotlight": "Spotlight 搜尋",
+    "Lock Screen": "鎖定螢幕",
+    "Quit App": "結束應用程式",
+    "Close Window": "關閉視窗",
+    "Hide App": "隱藏應用程式",
+    "Cut": "剪下",
+    "Paste": "貼上",
+    "Shortcut occupied by another app": "快捷鍵已被其他應用程式佔用"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -2163,7 +2259,19 @@
     "Accessibility": "Accessibilità",
     "Granted": "Concesso",
     "Needs Permission": "Permesso necessario",
-    "Get Started": "Inizia"
+    "Get Started": "Inizia",
+    "May conflict with %@ (%@)": "Potrebbe essere in conflitto con %@ (%@)",
+    "macOS Screenshot": "Istantanea macOS",
+    "macOS Screen Recording": "Registrazione schermo macOS",
+    "macOS System Shortcut": "Abbreviazione di sistema macOS",
+    "Spotlight": "Spotlight",
+    "Lock Screen": "Blocca schermo",
+    "Quit App": "Esci dall'app",
+    "Close Window": "Chiudi finestra",
+    "Hide App": "Nascondi app",
+    "Cut": "Taglia",
+    "Paste": "Incolla",
+    "Shortcut occupied by another app": "Abbreviazione occupata da un'altra app"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2406,6 +2514,18 @@
     "Accessibility": "Toegankelijkheid",
     "Granted": "Toegestaan",
     "Needs Permission": "Machtiging nodig",
-    "Get Started": "Aan de slag"
+    "Get Started": "Aan de slag",
+    "May conflict with %@ (%@)": "Mogelijk conflict met %@ (%@)",
+    "macOS Screenshot": "macOS-schermafbeelding",
+    "macOS Screen Recording": "macOS-schermopname",
+    "macOS System Shortcut": "macOS-systeemtoetscombinatie",
+    "Spotlight": "Spotlight",
+    "Lock Screen": "Vergrendel scherm",
+    "Quit App": "Sluit app",
+    "Close Window": "Sluit venster",
+    "Hide App": "Verberg app",
+    "Cut": "Knip",
+    "Paste": "Plak",
+    "Shortcut occupied by another app": "Sneltoets wordt gebruikt door een andere app"
   }
 }

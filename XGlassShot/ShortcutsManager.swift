@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import SwiftUI
+import Carbon.HIToolbox
 import KeyboardShortcuts
 import Combine
 
@@ -113,6 +114,8 @@ final class ShortcutsManager: ObservableObject {
     static let shared = ShortcutsManager()
 
     @Published private(set) var shortcutBindings: [AppShortcut: KeyboardShortcuts.Shortcut] = [:]
+    @Published private(set) var shortcutConflicts: [AppShortcut: [ShortcutConflictKind]] = [:]
+    @Published private(set) var registrationStatuses: [AppShortcut: OSStatus] = [:]
 
     @Published var currentPrefix: String = "bug" {
         didSet {
@@ -150,6 +153,7 @@ final class ShortcutsManager: ObservableObject {
             recordingFormat = format
         }
         setupDefaultShortcuts()
+        probeAllGlobalHotkeys()
         refreshShortcutBindings()
         setupShortcuts()
         isRestoringPreferences = false
@@ -171,6 +175,67 @@ final class ShortcutsManager: ObservableObject {
         shortcutBindings = Dictionary(uniqueKeysWithValues: AppShortcut.allCases.compactMap { action in
             KeyboardShortcuts.getShortcut(for: action.name).map { (action, $0) }
         })
+        refreshShortcutConflicts()
+    }
+
+    private func refreshShortcutConflicts() {
+        let symbolicHotKeys = ShortcutConflictDetector.enabledSymbolicHotKeys()
+        var updated: [AppShortcut: [ShortcutConflictKind]] = [:]
+        for action in AppShortcut.allCases {
+            guard let shortcut = shortcutBindings[action] else { continue }
+            let combo = ShortcutKeyCombo(
+                keyCode: UInt32(shortcut.carbonKeyCode),
+                modifiers: ShortcutKeyCombo.modifiers(fromCarbon: UInt32(shortcut.carbonModifiers))
+            )
+            let status = registrationStatuses[action] ?? noErr
+            let found = ShortcutConflictDetector.conflicts(
+                for: combo,
+                registrationStatus: status,
+                enabledSymbolicHotKeys: symbolicHotKeys
+            )
+            if !found.isEmpty {
+                updated[action] = found
+            }
+        }
+        shortcutConflicts = updated
+    }
+
+    /// Probes whether another process holds each global capture hotkey using Carbon's
+    /// `RegisterEventHotKey` API and immediately unregisters the temporary probe ref.
+    private func probeAllGlobalHotkeys(pauseRegisteredHandlers: Bool = false) {
+        let globalActions: [AppShortcut] = [.captureScreenshot, .captureZone, .captureGIF]
+        var statuses: [AppShortcut: OSStatus] = [:]
+        for (index, action) in globalActions.enumerated() {
+            guard let shortcut = KeyboardShortcuts.getShortcut(for: action.name) else {
+                statuses[action] = noErr
+                continue
+            }
+            if pauseRegisteredHandlers {
+                KeyboardShortcuts.disable(action.name)
+            }
+            var hotKeyRef: EventHotKeyRef?
+            let hotKeyID = EventHotKeyID(signature: OSType(0x58475350), id: UInt32(index + 1))
+            let status = RegisterEventHotKey(
+                UInt32(shortcut.carbonKeyCode),
+                UInt32(shortcut.carbonModifiers),
+                hotKeyID,
+                GetEventDispatcherTarget(),
+                0,
+                &hotKeyRef
+            )
+            if status == noErr, let hotKeyRef {
+                UnregisterEventHotKey(hotKeyRef)
+            }
+            if pauseRegisteredHandlers {
+                KeyboardShortcuts.enable(action.name)
+            }
+            statuses[action] = status
+        }
+        registrationStatuses = statuses
+    }
+
+    func conflicts(for action: AppShortcut) -> [ShortcutConflictKind] {
+        shortcutConflicts[action] ?? []
     }
 
     func isShortcutInUse(_ shortcut: KeyboardShortcuts.Shortcut, for action: AppShortcut) -> Bool {
@@ -178,6 +243,7 @@ final class ShortcutsManager: ObservableObject {
     }
 
     func shortcutDidChange() {
+        probeAllGlobalHotkeys(pauseRegisteredHandlers: true)
         refreshShortcutBindings()
     }
 
@@ -198,6 +264,7 @@ final class ShortcutsManager: ObservableObject {
 
     func restoreDefaultShortcuts() {
         KeyboardShortcuts.reset(AppShortcut.allCases.map(\.name))
+        probeAllGlobalHotkeys(pauseRegisteredHandlers: true)
         refreshShortcutBindings()
     }
 

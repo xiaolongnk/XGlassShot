@@ -9,7 +9,7 @@ nonisolated enum AppShortcut: String, CaseIterable, Sendable {
     case toggleQuality = "toggleQuality"
     case changePrefix = "changePrefix"
 
-    struct Modifiers: OptionSet, Sendable {
+    struct Modifiers: OptionSet, Hashable, Sendable {
         let rawValue: Int
         static let command = Modifiers(rawValue: 1 << 0)
         static let shift = Modifiers(rawValue: 1 << 1)

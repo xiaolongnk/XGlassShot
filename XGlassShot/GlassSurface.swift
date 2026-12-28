@@ -110,13 +110,18 @@ struct GlassSurface: View {
 
     var body: some View {
         let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
+        let fillOpacity = reduceTransparency
+            ? 1.0
+            : GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: appearance.transparency)
         ZStack {
-            palette.windowBackground
             if !reduceTransparency {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .opacity(palette.isDark ? 0.16 : 0.22)
+                GlassView(
+                    material: palette.isDark ? .hudWindow : .underWindowBackground,
+                    blendingMode: .behindWindow
+                )
             }
+            palette.windowBackground
+                .opacity(fillOpacity)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)

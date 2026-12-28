@@ -24,8 +24,8 @@ struct CompactWindowSizing: NSViewRepresentable {
             configuredWindow = window
             window.identifier = NSUserInterfaceItemIdentifier("GlassCapMainWindow")
             window.tabbingMode = .disallowed
-            window.isOpaque = true
-            window.backgroundColor = .windowBackgroundColor
+            window.isOpaque = false
+            window.backgroundColor = .clear
             window.hasShadow = true
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden

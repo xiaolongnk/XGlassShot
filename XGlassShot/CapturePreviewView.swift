@@ -63,9 +63,12 @@ struct CapturePreviewView: View {
             GeometryReader { geometry in
                 let compact = geometry.size.width <= 680
                 let size = geometry.size
+                let fillOpacity = reduceTransparency
+                    ? 1.0
+                    : GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: appearance.transparency)
                 ZStack {
-                    palette.windowBackground
                     OntideStageSurface(theme: appearance.theme, isDark: palette.isDark)
+                        .opacity(fillOpacity)
 
                     previewContent(palette: palette, size: size, compact: compact)
 

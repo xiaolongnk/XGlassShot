@@ -21,11 +21,49 @@ struct StudioPalette {
     }
 
     var toolbarBackground: Color {
-        isDark ? Color(hex: "222225").opacity(0.86) : Color(hex: "F8F8FA").opacity(0.86)
+        toolbarGlassVeil
     }
 
     var sidebarBackground: Color {
-        isDark ? Color(hex: "1C1C1E").opacity(0.95) : Color(hex: "F2F2F5").opacity(0.92)
+        sidebarGlassVeil
+    }
+
+    // MARK: - Liquid Glass materiality tokens
+
+    /// Delicate top glass veil for the unified toolbar (scaled by transparency).
+    var toolbarGlassVeil: Color {
+        isDark ? Color.white.opacity(0.04) : Color.white.opacity(0.32)
+    }
+
+    /// Subtle tint over the behind-window blur for history/clipboard rails.
+    var sidebarGlassVeil: Color {
+        isDark ? Color.black.opacity(0.18) : Color.white.opacity(0.28)
+    }
+
+    /// Frosted item-card fill that keeps text and thumbnails crisp on any wallpaper.
+    var glassCardFill: Color {
+        isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.52)
+    }
+
+    /// Top-lit specular rim for glass cards and floating surfaces.
+    var glassSpecularRim: Color {
+        isDark ? Color.white.opacity(0.26) : Color.white.opacity(0.72)
+    }
+
+    /// Crisp 0.5pt top-lit divider between glass panes.
+    var glassDivider: Color {
+        isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.55)
+    }
+
+    var glassTopSpecularGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color.white.opacity(isDark ? 0.28 : 0.72),
+                Color.white.opacity(0.12)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     var border: Color {
@@ -116,7 +154,7 @@ struct GlassSurface: View {
         ZStack {
             if !reduceTransparency {
                 GlassView(
-                    material: palette.isDark ? .hudWindow : .underWindowBackground,
+                    material: palette.isDark ? .hudWindow : .popover,
                     blendingMode: .behindWindow
                 )
             }

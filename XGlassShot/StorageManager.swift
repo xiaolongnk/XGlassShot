@@ -420,8 +420,15 @@ final class StorageManager: ObservableObject {
                 defer: false
             )
             window.level = .screenSaver
-            window.backgroundColor = NSColor.white
+            window.backgroundColor = .clear
             window.isOpaque = false // Allow alpha changes
+            // Paint the flash on a white content layer so the window itself
+            // stays clear for behind-window Liquid Glass translucency.
+            let flashSurface = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
+            flashSurface.wantsLayer = true
+            flashSurface.layer?.backgroundColor = NSColor.white.cgColor
+            flashSurface.autoresizingMask = [.width, .height]
+            window.contentView = flashSurface
             window.ignoresMouseEvents = true
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             flashWindow = window

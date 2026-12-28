@@ -14,6 +14,8 @@ struct ContentView: View {
     @AppStorage(GlassCapPreferences.showClipboardSidebarKey)
     private var storedShowTextRail = GlassCapPreferences.defaultShowClipboardSidebar
     @State private var forceAuditRails = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var showSidebar: Binding<Bool> {
         Binding(
@@ -49,6 +51,14 @@ struct ContentView: View {
                     .padding(.top, 64)
                     .transition(.opacity.combined(with: .offset(y: -8)))
                     .id(item.id)
+            }
+        }
+        .overlay {
+            if !reduceTransparency {
+                let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(palette.glassTopSpecularGradient, lineWidth: 0.75)
+                    .allowsHitTesting(false)
             }
         }
         .animation(.easeOut(duration: 0.2), value: toast.item)

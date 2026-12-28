@@ -134,21 +134,31 @@ struct TopBarView: View {
             }
             .padding(.horizontal, 12)
             .frame(width: geometry.size.width, height: CompactWindowSizing.topBarHeight)
-            .background {
-                ZStack {
-                    if !reduceTransparency {
-                        Rectangle().fill(.ultraThinMaterial)
-                    }
-                    palette.toolbarBackground
-                }
-            }
+            .background { toolbarGlassBackground(palette: palette) }
             .overlay(alignment: .bottom) {
                 Rectangle()
-                    .fill(palette.hairline)
-                    .frame(height: 1)
+                    .fill(reduceTransparency ? palette.hairline : palette.glassDivider)
+                    .frame(height: 0.5)
             }
         }
         .frame(height: CompactWindowSizing.topBarHeight)
+    }
+
+    @ViewBuilder
+    private func toolbarGlassBackground(palette: StudioPalette) -> some View {
+        let solid = reduceTransparency || appearance.transparency <= 0.0001
+        ZStack {
+            if solid {
+                palette.windowBackground
+            } else {
+                GlassView(
+                    material: palette.isDark ? .hudWindow : .popover,
+                    blendingMode: .behindWindow
+                )
+                palette.toolbarGlassVeil
+                    .opacity(max(0.25, 1.0 - appearance.transparency))
+            }
+        }
     }
 
     private func copyDisplayedPath() {

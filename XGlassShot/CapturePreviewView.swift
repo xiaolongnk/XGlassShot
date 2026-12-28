@@ -170,11 +170,33 @@ struct CapturePreviewView: View {
             }
         }
         .frame(width: 178)
-        .background(palette.sidebarBackground)
+        .background { sidebarGlassBackground(palette: palette) }
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [Color.white.opacity(palette.isDark ? 0.20 : 0.55), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 0.75)
+            .allowsHitTesting(false)
+        }
         .overlay(alignment: .trailing) {
             Rectangle()
-                .fill(palette.hairline)
-                .frame(width: 1)
+                .fill(reduceTransparency ? palette.hairline : palette.glassDivider)
+                .frame(width: 0.5)
+        }
+    }
+
+    @ViewBuilder
+    private func sidebarGlassBackground(palette: StudioPalette) -> some View {
+        if reduceTransparency {
+            palette.windowBackground
+        } else {
+            ZStack {
+                GlassView(material: .sidebar, blendingMode: .behindWindow)
+                palette.sidebarGlassVeil
+                    .opacity(max(0.35, 1.0 - appearance.transparency * 0.7))
+            }
         }
     }
 
@@ -418,20 +440,32 @@ struct CapturePreviewView: View {
         }
         .padding(.horizontal, 7)
         .frame(height: 44)
-        .background {
-            ZStack {
-                if !reduceTransparency {
-                    Capsule().fill(.ultraThinMaterial)
+        .background { floatingPillBackground(palette: palette) }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder
+    private func floatingPillBackground(palette: StudioPalette) -> some View {
+        let shape = Capsule()
+        if reduceTransparency {
+            shape
+                .fill(palette.windowBackground)
+                .overlay(shape.strokeBorder(palette.hairline, lineWidth: 0.5))
+                .shadow(color: palette.pillShadow, radius: 18, y: 8)
+        } else {
+            Group {
+                if #available(macOS 26.0, *) {
+                    Color.clear.glassEffect(.regular, in: Capsule())
+                } else {
+                    shape.fill(.ultraThinMaterial)
                 }
-                Capsule().fill(palette.pillBackground)
             }
             .overlay(
-                Capsule().strokeBorder(palette.pillBorder, lineWidth: 0.5)
+                shape.strokeBorder(palette.glassTopSpecularGradient, lineWidth: 0.75)
             )
             .shadow(color: palette.pillShadow, radius: 18, y: 8)
             .shadow(color: Color.black.opacity(palette.isDark ? 0.25 : 0.05), radius: 2, y: 1)
         }
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Actions
@@ -691,10 +725,17 @@ private struct SidebarHistoryCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isActive ? palette.surface : (isHovered ? palette.hoverBackground : Color.clear))
+                    .fill(palette.glassCardFill)
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(isActive ? palette.accent : Color.clear, lineWidth: 1.5)
+                            .fill((isHovered || isActive) ? palette.hoverBackground : Color.clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(
+                                isActive ? palette.accent : palette.glassSpecularRim,
+                                lineWidth: isActive ? 1.5 : 0.5
+                            )
                     )
                     .shadow(color: isActive ? palette.previewShadow.opacity(0.45) : .clear, radius: 5, y: 2)
             )

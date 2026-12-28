@@ -8,6 +8,8 @@ struct TextClipboardRailView: View {
     let palette: StudioPalette
 
     @ObservedObject private var localization = LocalizationManager.shared
+    @ObservedObject private var appearance = AppAppearance.shared
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var query = ""
 
     private var filteredEntries: [TextClipboardEntry] {
@@ -78,11 +80,30 @@ struct TextClipboardRailView: View {
             }
         }
         .frame(width: 178)
-        .background(palette.sidebarBackground)
+        .background {
+            if reduceTransparency {
+                palette.windowBackground
+            } else {
+                ZStack {
+                    GlassView(material: .sidebar, blendingMode: .behindWindow)
+                    palette.sidebarGlassVeil
+                        .opacity(max(0.35, 1.0 - appearance.transparency * 0.7))
+                }
+            }
+        }
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [Color.white.opacity(palette.isDark ? 0.20 : 0.55), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 0.75)
+            .allowsHitTesting(false)
+        }
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(palette.hairline)
-                .frame(width: 1)
+                .fill(reduceTransparency ? palette.hairline : palette.glassDivider)
+                .frame(width: 0.5)
         }
     }
 
@@ -171,12 +192,16 @@ private struct TextClipboardCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isHovered ? palette.surface : palette.surface.opacity(palette.isDark ? 0.72 : 0.88))
+                        .fill(palette.glassCardFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isHovered ? palette.hoverBackground : Color.clear)
+                        )
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(
-                                    isHovered ? palette.accent.opacity(0.45) : palette.hairline,
-                                    lineWidth: isHovered ? 1 : 0.75
+                                    isHovered ? palette.accent.opacity(0.45) : palette.glassSpecularRim,
+                                    lineWidth: isHovered ? 1 : 0.5
                                 )
                         )
                         .shadow(color: isHovered ? palette.previewShadow.opacity(0.28) : .clear, radius: 4, y: 1.5)

@@ -339,7 +339,7 @@ struct SettingsDock: View {
                     .onAppear { focusPrefix() }
                     .onSubmit { dismiss() }
             }
-            Text((CaptureFileStore.sanitizedPrefix(shortcutsManager.currentPrefix).isEmpty ? "" : CaptureFileStore.sanitizedPrefix(shortcutsManager.currentPrefix) + "_") + "YYYYMMDD-HHmmss-SSS-id.png")
+            Text((CaptureFileStore.sanitizedPrefix(shortcutsManager.currentPrefix).isEmpty ? CaptureFileStore.defaultFilenameTag : CaptureFileStore.sanitizedPrefix(shortcutsManager.currentPrefix)) + "_MMDD_HHmmss.png")
                 .font(.system(size: 10, design: .monospaced)).foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading).lineLimit(2).padding(.bottom, 10)
             Divider()

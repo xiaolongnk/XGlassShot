@@ -110,13 +110,46 @@ final class CaptureReliabilityTests: XCTestCase {
         XCTAssertEqual(CaptureFileStore.sanitizedPrefix("a/b:c\n\0"), "abc")
         XCTAssertEqual(CaptureFileStore.sanitizedPrefix(String(repeating: "界", count: 100)).count, 60)
         XCTAssertTrue(CaptureFileStore.filename(prefix: "设计 review", extension: "png").hasPrefix("设计 review_"))
-        XCTAssertTrue(CaptureFileStore.filename(prefix: "", extension: "png").first?.isNumber == true)
+        XCTAssertTrue(CaptureFileStore.filename(prefix: "", extension: "png").hasPrefix("shot_"))
     }
 
-    func testSameTimeCapturesHaveUniqueSafeNames() {
+    func testDefaultFilenameIsShortReadableDateStamp() {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-        let names = (0..<100).map { _ in CaptureFileStore.filename(prefix: "../test:tag", extension: "png", date: date) }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMdd_HHmmss"
+        let stamp = formatter.string(from: date)
+
+        XCTAssertEqual(
+            CaptureFileStore.filename(prefix: "", extension: "png", date: date),
+            "shot_\(stamp).png"
+        )
+        XCTAssertEqual(
+            CaptureFileStore.filename(prefix: "ontide", extension: "png", date: date),
+            "ontide_\(stamp).png"
+        )
+        XCTAssertEqual(
+            CaptureFileStore.filename(prefix: "../test:tag", extension: "png", date: date),
+            "..testtag_\(stamp).png"
+        )
+    }
+
+    func testSameTimeCapturesAvoidCollisionsWithShortCounterSuffix() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let base = CaptureFileStore.filename(prefix: "test", extension: "png", date: date)
+        let stem = (base as NSString).deletingPathExtension
+
+        let names = (0..<100).map { _ in
+            let name = CaptureFileStore.availableFilename(prefix: "test", extension: "png", date: date, in: directory)
+            FileManager.default.createFile(atPath: directory.appendingPathComponent(name).path, contents: Data())
+            return name
+        }
         XCTAssertEqual(Set(names).count, 100)
+        XCTAssertEqual(names.first, base)
+        XCTAssertEqual(names[1], "\(stem)-2.png")
+        XCTAssertEqual(names[2], "\(stem)-3.png")
         XCTAssertFalse(names.contains { $0.contains("/") || $0.contains(":") })
     }
 

@@ -181,7 +181,9 @@ final class StorageManager: ObservableObject {
     }
 
     func makeRecoveryRecordingURL() throws -> URL {
-        let url = try recoveryDirectory().appendingPathComponent(generateRecordingFilename())
+        let directory = try recoveryDirectory()
+        let filename = CaptureFileStore.availableFilename(prefix: "", extension: "mov", in: directory)
+        let url = directory.appendingPathComponent(filename)
         pendingRecordingPath = url.path
         return url
     }
@@ -220,7 +222,7 @@ final class StorageManager: ObservableObject {
     /// Save screenshot data to default directory or prompt user
     /// Returns the URL where the file was saved
     func saveScreenshot(data: Data, prefix: String = "") async throws -> URL {
-        let filename = generateScreenshotFilename(prefix: prefix)
+        let baseFilename = generateScreenshotFilename(prefix: prefix)
 
         // Try silent save first if configured
         // We now optimistically try to save to the default directory.
@@ -232,6 +234,7 @@ final class StorageManager: ObservableObject {
                 }
             }
             
+            let filename = CaptureFileStore.availableFilename(prefix: prefix, extension: "png", in: directory)
             let destinationURL = directory.appendingPathComponent(filename)
             
             do {
@@ -251,13 +254,13 @@ final class StorageManager: ObservableObject {
         }
 
         // Fallback or explicit "always ask": Show Panel
-        return try await saveWithPanel(data: data, filename: filename, fileType: .png)
+        return try await saveWithPanel(data: data, filename: baseFilename, fileType: .png)
     }
 
     /// Save video file to default directory or prompt user
     /// Returns the URL where the file was saved
     func saveRecording(from tempURL: URL, prefix: String = "") async throws -> URL {
-        let filename = generateRecordingFilename(prefix: prefix)
+        let baseFilename = generateRecordingFilename(prefix: prefix)
 
         // Try silent save first if configured
         if let (directory, releaseAccess) = getTargetDirectory() {
@@ -267,6 +270,7 @@ final class StorageManager: ObservableObject {
                 }
             }
             
+            let filename = CaptureFileStore.availableFilename(prefix: prefix, extension: "mov", in: directory)
             let destinationURL = directory.appendingPathComponent(filename)
             
             do {
@@ -287,12 +291,12 @@ final class StorageManager: ObservableObject {
         }
         
         // Fallback or explicit "always ask": Show Panel
-        return try await saveRecordingWithPanel(from: tempURL, filename: filename)
+        return try await saveRecordingWithPanel(from: tempURL, filename: baseFilename)
     }
 
     /// Save exported GIF file to default directory or prompt user.
     func saveGIF(from stagedURL: URL, prefix: String = "") async throws -> URL {
-        let filename = generateGIFFilename(prefix: prefix)
+        let baseFilename = generateGIFFilename(prefix: prefix)
 
         if let (directory, releaseAccess) = getTargetDirectory() {
             defer {
@@ -301,6 +305,7 @@ final class StorageManager: ObservableObject {
                 }
             }
 
+            let filename = CaptureFileStore.availableFilename(prefix: prefix, extension: "gif", in: directory)
             let destinationURL = directory.appendingPathComponent(filename)
             do {
                 try CaptureFileStore.writeGIF(from: stagedURL, to: destinationURL)
@@ -313,7 +318,7 @@ final class StorageManager: ObservableObject {
         }
 
         let data = try Data(contentsOf: stagedURL, options: .mappedIfSafe)
-        return try await saveWithPanel(data: data, filename: filename, fileType: .gif)
+        return try await saveWithPanel(data: data, filename: baseFilename, fileType: .gif)
     }
 
     func cleanupRecoveryRecording(at url: URL) {

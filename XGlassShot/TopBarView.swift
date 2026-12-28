@@ -58,7 +58,6 @@ struct TopBarView: View {
         let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
         GeometryReader { geometry in
             let width = geometry.size.width
-            let compact = width <= 1120
             let showBadge = width >= 980
             let showThemeBar = width >= 860
             HStack(spacing: 8) {
@@ -67,7 +66,7 @@ struct TopBarView: View {
                     Color.clear
                         .frame(width: 68, height: 1)
 
-                    captureSegmentedControl(palette: palette, compact: compact)
+                    captureSegmentedControl(palette: palette)
                 }
                 .fixedSize(horizontal: true, vertical: false)
 
@@ -76,7 +75,7 @@ struct TopBarView: View {
                 DocumentTitleControl(
                     url: displayedURL,
                     badge: metadataBadgeText,
-                    maxNameWidth: compact ? 160 : 220,
+                    maxNameWidth: min(360, max(160, width - 400)),
                     showBadge: showBadge && displayedURL != nil,
                     palette: palette,
                     action: copyDisplayedPath
@@ -159,41 +158,41 @@ struct TopBarView: View {
     }
 
     @ViewBuilder
-    private func captureSegmentedControl(palette: StudioPalette, compact: Bool) -> some View {
+    private func captureSegmentedControl(palette: StudioPalette) -> some View {
         let isGIFMode = shortcuts.recordingFormat == .gif
         let isRecordingMOV = overlay.isRecording && !isGIFMode
         let isRecordingGIF = overlay.isRecording && isGIFMode
 
         HStack(spacing: 2) {
-            // Screenshot + display chooser
-            HStack(spacing: 0) {
-                SegmentCaptureButton(
-                    title: "Screenshot".localized,
-                    shortcutHint: AppShortcut.captureScreenshot.shortcutText,
-                    systemImage: "viewfinder",
-                    showCoralDot: false,
-                    isActive: false,
-                    isPulsing: false,
-                    palette: palette,
-                    help: AppShortcut.captureScreenshot.hint,
-                    isDisabled: overlay.isBusy
-                ) {
-                    overlay.showScreenshotOverlay()
+            // Screenshot — pure viewfinder icon segment. Per-display capture
+            // stays available from the context menu without a visible chevron.
+            SegmentCaptureButton(
+                systemImage: "viewfinder",
+                width: captureSegmentWidth,
+                isActive: false,
+                isPulsing: false,
+                palette: palette,
+                help: shortcuts.shortcutTooltip(for: .captureScreenshot, customizeHint: true),
+                isDisabled: overlay.isBusy
+            ) {
+                overlay.showScreenshotOverlay()
+            }
+            .contextMenu {
+                Button("Any display".localized) { overlay.showScreenshotOverlay() }
+                Divider()
+                ForEach(NSScreen.screens, id: \.displayIdentifier) { screen in
+                    Button(screen.localizedName) { overlay.showScreenshotOverlay(on: screen) }
                 }
-
-                DisplayChooserMenu(isDisabled: overlay.isBusy, palette: palette)
             }
 
-            // Record MOV
+            // Record MOV — equal-width icon segment
             SegmentCaptureButton(
-                title: isRecordingMOV ? "Stop Recording".localized : (compact ? "MOV" : "Record MOV".localized),
-                shortcutHint: (compact || isRecordingMOV) ? nil : AppShortcut.captureZone.shortcutText,
                 systemImage: isRecordingMOV ? "stop.fill" : "video",
-                showCoralDot: isRecordingMOV,
-                isActive: !isGIFMode && !overlay.isRecording ? false : isRecordingMOV,
+                width: captureSegmentWidth,
+                isActive: isRecordingMOV,
                 isPulsing: isRecordingMOV,
                 palette: palette,
-                help: isRecordingMOV ? "Stop Recording".localized : AppShortcut.captureZone.hint,
+                help: isRecordingMOV ? "Stop Recording".localized : shortcuts.shortcutTooltip(for: .captureZone),
                 isDisabled: overlay.isBusy && !overlay.isRecording
             ) {
                 if overlay.isRecording {
@@ -204,16 +203,15 @@ struct TopBarView: View {
                 }
             }
 
-            // Record GIF
+            // Record GIF — equal-width icon segment (coral record glyph)
             SegmentCaptureButton(
-                title: isRecordingGIF ? "Stop Recording".localized : (compact ? "GIF" : "Record GIF".localized),
-                shortcutHint: (compact || isRecordingGIF) ? nil : AppShortcut.captureGIF.shortcutText,
-                systemImage: nil,
-                showCoralDot: true,
+                systemImage: isRecordingGIF ? "stop.fill" : "record.circle.fill",
+                tint: palette.coral,
+                width: captureSegmentWidth,
                 isActive: isGIFMode || isRecordingGIF,
                 isPulsing: isRecordingGIF,
                 palette: palette,
-                help: isRecordingGIF ? "Stop Recording".localized : "Record GIF".localized,
+                help: isRecordingGIF ? "Stop Recording".localized : shortcuts.shortcutTooltip(for: .captureGIF),
                 isDisabled: overlay.isBusy && !overlay.isRecording
             ) {
                 if overlay.isRecording {
@@ -230,13 +228,14 @@ struct TopBarView: View {
                 .fill(palette.segmentBackground)
         )
     }
+
+    private var captureSegmentWidth: CGFloat { 34 }
 }
 
 private struct SegmentCaptureButton: View {
-    let title: String
-    let shortcutHint: String?
-    let systemImage: String?
-    let showCoralDot: Bool
+    let systemImage: String
+    var tint: Color? = nil
+    let width: CGFloat
     let isActive: Bool
     let isPulsing: Bool
     let palette: StudioPalette
@@ -249,110 +248,53 @@ private struct SegmentCaptureButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                if showCoralDot {
-                    Circle()
-                        .fill(palette.coral)
-                        .frame(width: 7, height: 7)
-                        .opacity(isPulsing ? (pulse ? 0.45 : 1.0) : 1.0)
-                        .scaleEffect(isPulsing ? (pulse ? 0.85 : 1.0) : 1.0)
-                        .onAppear {
-                            if isPulsing {
-                                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                                    pulse = true
-                                }
-                            }
-                        }
-                        .onChange(of: isPulsing) { _, active in
-                            if active {
-                                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                                    pulse = true
-                                }
-                            } else {
-                                withAnimation(.easeOut(duration: 0.15)) { pulse = false }
-                            }
-                        }
-                } else if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 11.5, weight: .medium))
+            Image(systemName: systemImage)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(tint ?? (isActive || isHovered ? palette.textPrimary : palette.textSecondary))
+                .opacity(tint != nil || isActive || isHovered ? 1.0 : 0.92)
+                .opacity(isPulsing ? (pulse ? 0.45 : 1.0) : 1.0)
+                .scaleEffect(isPulsing ? (pulse ? 0.86 : 1.0) : 1.0)
+                .frame(width: width, height: 24)
+                .contentShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                .background {
+                    if isActive {
+                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                            .fill(palette.segmentActive)
+                            .shadow(color: palette.segmentShadow, radius: 1.5, y: 1)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: 0.5)
+                            )
+                    } else if isHovered {
+                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                            .fill(palette.hoverBackground.opacity(0.6))
+                    }
                 }
-
-                Text(title)
-                    .font(.system(size: 12, weight: isActive ? .semibold : .medium))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-
-                if let shortcutHint {
-                    Text(shortcutHint)
-                        .font(.system(size: 10, weight: .regular, design: .monospaced))
-                        .foregroundStyle(palette.textTertiary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-            }
-            .foregroundStyle(isActive || isHovered ? palette.textPrimary : palette.textSecondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .fixedSize(horizontal: true, vertical: false)
-            .contentShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-            .background {
-                if isActive {
-                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                        .fill(palette.segmentActive)
-                        .shadow(color: palette.segmentShadow, radius: 1.5, y: 1)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                                .strokeBorder(palette.hairline, lineWidth: 0.5)
-                        )
-                } else if isHovered {
-                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                        .fill(palette.hoverBackground.opacity(0.6))
-                }
-            }
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .disabled(isDisabled)
+        .accessibilityLabel(help)
         .help(help)
         .onHover { isHovered = $0 }
+        .onAppear {
+            if isPulsing { startPulse() }
+        }
+        .onChange(of: isPulsing) { _, active in
+            if active {
+                startPulse()
+            } else {
+                withAnimation(.easeOut(duration: 0.15)) { pulse = false }
+            }
+        }
         .animation(.easeOut(duration: 0.14), value: isHovered)
         .animation(.easeOut(duration: 0.14), value: isActive)
     }
-}
 
-private struct DisplayChooserMenu: View {
-    let isDisabled: Bool
-    let palette: StudioPalette
-    @State private var isHovered = false
-    @ObservedObject private var overlay = OverlayManager.shared
-    @ObservedObject private var localization = LocalizationManager.shared
-
-    var body: some View {
-        Menu {
-            Button("Any display".localized) { overlay.showScreenshotOverlay() }
-            Divider()
-            ForEach(NSScreen.screens, id: \.displayIdentifier) { screen in
-                Button(screen.localizedName) { overlay.showScreenshotOverlay(on: screen) }
-            }
-        } label: {
-            Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
-                .frame(width: 16, height: 22)
-                .contentShape(Rectangle())
-                .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(isHovered ? palette.hoverBackground : Color.clear)
-                )
+    private func startPulse() {
+        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+            pulse = true
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .focusEffectDisabled()
-        .fixedSize()
-        .disabled(isDisabled)
-        .accessibilityLabel("Choose a display".localized)
-        .help("Choose a display".localized)
-        .onHover { isHovered = $0 }
     }
 }
 

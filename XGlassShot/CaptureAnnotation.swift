@@ -20,7 +20,7 @@ nonisolated enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         case .rectangle: return "Rectangle"
         case .ellipse: return "Ellipse"
         case .arrow: return "Arrow"
-        case .freehand: return "Pen"
+        case .freehand: return "Freehand Pen"
         case .text: return "Text"
         case .mosaic: return "Mosaic"
         }
@@ -50,7 +50,7 @@ nonisolated enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
     }
 
     var helpText: String {
-        "\(title) (\(shortcutNumber))"
+        ShortcutTooltipFormatter.tooltip(title: title, shortcut: "\(shortcutNumber)")
     }
 }
 

@@ -6,13 +6,38 @@ enum CaptureFileStore {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func filename(prefix: String, extension fileExtension: String, date: Date = Date()) -> String {
+    static let defaultFilenameTag = "shot"
+
+    static func filename(
+        prefix: String,
+        extension fileExtension: String,
+        date: Date = Date(),
+        collisionIndex: Int = 0
+    ) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        formatter.dateFormat = "MMdd_HHmmss"
         let safePrefix = sanitizedPrefix(prefix)
-        let tag = safePrefix.isEmpty ? "" : safePrefix + "_"
-        return "\(tag)\(formatter.string(from: date))-\(UUID().uuidString.prefix(8)).\(fileExtension)"
+        let tag = safePrefix.isEmpty ? defaultFilenameTag : safePrefix
+        let suffix = collisionIndex > 0 ? "-\(collisionIndex + 1)" : ""
+        return "\(tag)_\(formatter.string(from: date))\(suffix).\(fileExtension)"
+    }
+
+    /// Returns the first short filename that does not yet exist in `directory`,
+    /// appending `-2`, `-3`, ... only when a same-second capture collides.
+    static func availableFilename(
+        prefix: String,
+        extension fileExtension: String,
+        date: Date = Date(),
+        in directory: URL
+    ) -> String {
+        var index = 0
+        while true {
+            let candidate = filename(prefix: prefix, extension: fileExtension, date: date, collisionIndex: index)
+            let url = directory.appendingPathComponent(candidate)
+            if !FileManager.default.fileExists(atPath: url.path) { return candidate }
+            index += 1
+        }
     }
 
     static func writeScreenshot(_ data: Data, to destination: URL) throws {

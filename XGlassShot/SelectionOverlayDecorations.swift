@@ -299,7 +299,7 @@ struct AnnotationToolbar: View {
 
             ToolbarIconButton(
                 symbolName: "arrow.uturn.backward",
-                help: "Undo (⌘Z)",
+                help: ShortcutTooltipFormatter.tooltip(title: "Undo", shortcut: "⌘Z"),
                 isSelected: false,
                 isDisabled: !overlay.editor.canUndo
             ) {
@@ -318,7 +318,7 @@ struct AnnotationToolbar: View {
 
             ToolbarIconButton(
                 symbolName: "xmark",
-                help: "Cancel (Esc)",
+                help: ShortcutTooltipFormatter.tooltip(title: "Cancel", shortcut: "Esc"),
                 isSelected: false
             ) {
                 overlay.onCancel?()
@@ -329,7 +329,7 @@ struct AnnotationToolbar: View {
                 Image(systemName: "checkmark")
             }
             .buttonStyle(ToolbarConfirmButtonStyle())
-            .help("Copy & Done (Return)")
+            .help(ShortcutTooltipFormatter.tooltip(title: "Copy & Done", shortcut: "↩"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

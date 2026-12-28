@@ -47,3 +47,31 @@ nonisolated enum AppShortcut: String, CaseIterable, Sendable {
         }
     }
 }
+
+/// Pure, testable tooltip formatting shared by hover hints and shortcut views.
+nonisolated enum ShortcutTooltipFormatter {
+    /// Renders a default combination with the standard macOS modifier order.
+    static func glyphs(for combo: AppShortcut.DefaultCombo) -> String {
+        var result = ""
+        if combo.modifiers.contains(.control) { result += "⌃" }
+        if combo.modifiers.contains(.option) { result += "⌥" }
+        if combo.modifiers.contains(.shift) { result += "⇧" }
+        if combo.modifiers.contains(.command) { result += "⌘" }
+        result += combo.key.uppercased()
+        return result
+    }
+
+    /// "Rectangle (1)", "Undo (⌘Z)", "Record MOV (⇧⌘4)".
+    static func tooltip(title: String, shortcut: String) -> String {
+        "\(title) (\(shortcut))"
+    }
+
+    /// Live capture-control hint: "Screenshot (⇧⌘2) — Customize in Settings".
+    static func tooltip(title: String, shortcut: String?, customizeHint: Bool = false) -> String {
+        let trimmed = shortcut?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let base = trimmed.isEmpty
+            ? "\(title) (No shortcut)"
+            : tooltip(title: title, shortcut: trimmed)
+        return customizeHint ? base + " — Customize in Settings" : base
+    }
+}

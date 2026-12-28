@@ -181,6 +181,21 @@ final class ShortcutsManager: ObservableObject {
         refreshShortcutBindings()
     }
 
+    /// Live glyph string for the currently saved binding (nil when disabled).
+    /// Touching `shortcutBindings` keeps SwiftUI hover hints reactive.
+    func liveShortcutGlyphs(for action: AppShortcut) -> String? {
+        _ = shortcutBindings
+        return KeyboardShortcuts.getShortcut(for: action.name)?.description
+    }
+
+    func shortcutTooltip(for action: AppShortcut, customizeHint: Bool = false) -> String {
+        ShortcutTooltipFormatter.tooltip(
+            title: action.title,
+            shortcut: liveShortcutGlyphs(for: action),
+            customizeHint: customizeHint
+        )
+    }
+
     func restoreDefaultShortcuts() {
         KeyboardShortcuts.reset(AppShortcut.allCases.map(\.name))
         refreshShortcutBindings()

@@ -26,6 +26,7 @@ class SelectionOverlay: ObservableObject {
         guard !isActive else { return }
         self.snapshots = snapshots
         isActive = true
+        editor.selectedTool = GlassCapPreferences.annotationTool()
         setupInputMonitoring()
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.onCancel?() }
@@ -147,6 +148,9 @@ class SelectionOverlay: ObservableObject {
         var state = editor
         state.toggleTool(tool)
         editor = state
+        if let selected = state.selectedTool {
+            GlassCapPreferences.setAnnotationTool(selected)
+        }
     }
 
     func selectColor(_ color: AnnotationColor) {
@@ -182,7 +186,7 @@ class SelectionOverlay: ObservableObject {
     func startNewSelection() {
         var state = editor
         state.clear()
-        state.selectedTool = nil
+        state.selectedTool = GlassCapPreferences.annotationTool()
         editor = state
         activeTextAnchor = nil
         textDraft = ""
@@ -405,27 +409,8 @@ struct SelectionOverlayView: View {
                     }
                     let location = value.startLocation
 
-                    // 1. When an annotation tool is active, drags inside the
-                    // selection draw; text tool waits for a click to spawn input.
-                    if isThisScreenActive, hasValidSelection, let tool = overlay.editor.selectedTool {
-                        guard overlay.selectionRect.contains(location) else { return }
-                        if tool == .text {
-                            pendingTextPoint = CGPoint(
-                                x: location.x - overlay.selectionRect.minX,
-                                y: location.y - overlay.selectionRect.minY
-                            )
-                            return
-                        }
-                        isDrawingAnnotation = true
-                        activeDrawingTool = tool
-                        let relative = relativePoint(location)
-                        startPoint = relative
-                        currentPoint = relative
-                        freehandPoints = tool == .freehand ? [relative] : []
-                        return
-                    }
-
-                    // 2. No tool selected: resizing edges takes priority.
+                    // 1. Selection edges always win so border resizing stays
+                    // reliable even while a default annotation tool is active.
                     let edge = isThisScreenActive ? detectEdge(at: location, rect: overlay.selectionRect) : .none
                     if edge != .none {
                         isResizing = true
@@ -434,8 +419,26 @@ struct SelectionOverlayView: View {
                         return
                     }
 
-                    // 3. Dragging inside an existing selection without a tool does nothing.
-                    if isThisScreenActive && hasValidSelection && overlay.selectionRect.contains(location) {
+                    // 2. Inside a valid selection, the active tool draws.
+                    // Text waits for a click to spawn the inline input.
+                    if isThisScreenActive, hasValidSelection, overlay.selectionRect.contains(location) {
+                        if let tool = overlay.editor.selectedTool {
+                            if tool == .text {
+                                pendingTextPoint = CGPoint(
+                                    x: location.x - overlay.selectionRect.minX,
+                                    y: location.y - overlay.selectionRect.minY
+                                )
+                                return
+                            }
+                            isDrawingAnnotation = true
+                            activeDrawingTool = tool
+                            let relative = relativePoint(location)
+                            startPoint = relative
+                            currentPoint = relative
+                            freehandPoints = tool == .freehand ? [relative] : []
+                            return
+                        }
+                        // 3. Inside without a tool does nothing.
                         return
                     }
 

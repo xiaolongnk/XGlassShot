@@ -31,6 +31,51 @@ final class GlassCap23FeatureTests: XCTestCase {
         return (pasteboard, name)
     }
 
+    // MARK: - Sidebar visibility preferences
+
+    func testSidebarVisibilityDefaultsOnAndPersistsAcrossRelaunch() {
+        let suite = "GlassCap23SidebarTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+
+        XCTAssertEqual(GlassCapPreferences.showHistorySidebarKey, "showHistorySidebar")
+        XCTAssertEqual(GlassCapPreferences.showClipboardSidebarKey, "showClipboardSidebar")
+        XCTAssertTrue(GlassCapPreferences.showHistorySidebar(in: defaults))
+        XCTAssertTrue(GlassCapPreferences.showClipboardSidebar(in: defaults))
+
+        GlassCapPreferences.setShowHistorySidebar(false, in: defaults)
+        GlassCapPreferences.setShowClipboardSidebar(false, in: defaults)
+
+        // A fresh defaults instance for the same suite simulates an app relaunch.
+        let relaunched = UserDefaults(suiteName: suite)!
+        XCTAssertFalse(GlassCapPreferences.showHistorySidebar(in: relaunched))
+        XCTAssertFalse(GlassCapPreferences.showClipboardSidebar(in: relaunched))
+        // AppStorage reads the same raw keys.
+        XCTAssertEqual(relaunched.object(forKey: GlassCapPreferences.showHistorySidebarKey) as? Bool, false)
+        XCTAssertEqual(relaunched.object(forKey: GlassCapPreferences.showClipboardSidebarKey) as? Bool, false)
+
+        GlassCapPreferences.setShowHistorySidebar(true, in: relaunched)
+        XCTAssertTrue(GlassCapPreferences.showHistorySidebar(in: relaunched))
+        XCTAssertFalse(GlassCapPreferences.showClipboardSidebar(in: relaunched))
+        relaunched.removePersistentDomain(forName: suite)
+    }
+
+    func testSidebarVisibilityIndependentAcrossNewCaptures() {
+        let suite = "GlassCap23SidebarTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+
+        GlassCapPreferences.setShowHistorySidebar(false, in: defaults)
+        XCTAssertFalse(GlassCapPreferences.showHistorySidebar(in: defaults))
+        XCTAssertTrue(GlassCapPreferences.showClipboardSidebar(in: defaults))
+
+        // Recording unrelated preferences/captures must not reset sidebar choice.
+        GlassCapPreferences.setTextClipboardLimit(500, in: defaults)
+        XCTAssertFalse(GlassCapPreferences.showHistorySidebar(in: defaults))
+        XCTAssertEqual(GlassCapPreferences.textClipboardLimit(in: defaults), 500)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
     // MARK: - Single-click copy preference
 
     func testClickHistoryToCopyDefaultsOnAndPersistsOff() {

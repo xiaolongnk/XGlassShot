@@ -5,7 +5,11 @@ nonisolated enum GlassCapPreferences {
     static let clickHistoryToCopyKey = "clickHistoryToCopy"
     static let textClipboardLimitKey = "textClipboardHistoryLimit"
     static let onboardingCompletedKey = "hasCompletedOnboardingV1"
+    static let showHistorySidebarKey = "showHistorySidebar"
+    static let showClipboardSidebarKey = "showClipboardSidebar"
 
+    static let defaultShowHistorySidebar = true
+    static let defaultShowClipboardSidebar = true
     static let defaultTextClipboardLimit = 200
     static let supportedTextClipboardLimits = [100, 200, 500, 1000]
 
@@ -32,6 +36,30 @@ nonisolated enum GlassCapPreferences {
 
     static func setTextClipboardLimit(_ value: Int, in defaults: UserDefaults = .standard) {
         defaults.set(normalizedTextClipboardLimit(value), forKey: textClipboardLimitKey)
+    }
+
+    /// Left History sidebar is visible by default; explicit user choice persists.
+    static func showHistorySidebar(in defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: showHistorySidebarKey) != nil else {
+            return defaultShowHistorySidebar
+        }
+        return defaults.bool(forKey: showHistorySidebarKey)
+    }
+
+    static func setShowHistorySidebar(_ visible: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(visible, forKey: showHistorySidebarKey)
+    }
+
+    /// Right Clipboard sidebar is visible by default; explicit user choice persists.
+    static func showClipboardSidebar(in defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: showClipboardSidebarKey) != nil else {
+            return defaultShowClipboardSidebar
+        }
+        return defaults.bool(forKey: showClipboardSidebarKey)
+    }
+
+    static func setShowClipboardSidebar(_ visible: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(visible, forKey: showClipboardSidebarKey)
     }
 
     static func hasCompletedOnboarding(in defaults: UserDefaults = .standard) -> Bool {

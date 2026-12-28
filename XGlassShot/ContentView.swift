@@ -9,19 +9,36 @@ struct ContentView: View {
     @ObservedObject private var localization = LocalizationManager.shared
     @ObservedObject private var onboarding = OnboardingPresentation.shared
     @StateObject private var toast = ToastPresenter()
-    @State private var showSidebar = false
-    @State private var showTextRail = false
+    @AppStorage(GlassCapPreferences.showHistorySidebarKey)
+    private var storedShowSidebar = GlassCapPreferences.defaultShowHistorySidebar
+    @AppStorage(GlassCapPreferences.showClipboardSidebarKey)
+    private var storedShowTextRail = GlassCapPreferences.defaultShowClipboardSidebar
+    @State private var forceAuditRails = false
+
+    private var showSidebar: Binding<Bool> {
+        Binding(
+            get: { forceAuditRails || storedShowSidebar },
+            set: { if !forceAuditRails { storedShowSidebar = $0 } }
+        )
+    }
+
+    private var showTextRail: Binding<Bool> {
+        Binding(
+            get: { forceAuditRails || storedShowTextRail },
+            set: { if !forceAuditRails { storedShowTextRail = $0 } }
+        )
+    }
 
     var body: some View {
         ZStack {
             GlassSurface()
             VStack(spacing: 0) {
-                TopBarView(showSidebar: $showSidebar, showTextRail: $showTextRail, toast: toast)
+                TopBarView(showSidebar: showSidebar, showTextRail: showTextRail, toast: toast)
                 CapturePreviewView(
                     storageManager: storage,
                     toast: toast,
-                    showSidebar: $showSidebar,
-                    showTextRail: $showTextRail
+                    showSidebar: showSidebar,
+                    showTextRail: showTextRail
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -50,8 +67,7 @@ struct ContentView: View {
                 preferencesPresented: false
             )
             if ProcessInfo.processInfo.environment["GLASSCAP_AUDIT_RAILS"] == "1" {
-                showSidebar = true
-                showTextRail = true
+                forceAuditRails = true
             }
             if let tab = ProcessInfo.processInfo.environment["GLASSCAP_AUDIT_SETTINGS"] {
                 let requested = SettingsPresentation.Tab(rawValue: tab) ?? .general

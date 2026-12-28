@@ -57,32 +57,37 @@ struct TopBarView: View {
     var body: some View {
         let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
         GeometryReader { geometry in
-            let compact = geometry.size.width <= 760
-            HStack(spacing: 12) {
+            let width = geometry.size.width
+            let compact = width <= 1120
+            let showBadge = width >= 980
+            let showThemeBar = width >= 860
+            HStack(spacing: 8) {
                 // Left zone: traffic-light clearance + primary capture segmented pill
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     Color.clear
                         .frame(width: 68, height: 1)
 
                     captureSegmentedControl(palette: palette, compact: compact)
                 }
-                .layoutPriority(1)
+                .fixedSize(horizontal: true, vertical: false)
 
                 // Center zone: active filename + crisp pill metadata badge
                 Spacer(minLength: 4)
                 DocumentTitleControl(
                     url: displayedURL,
                     badge: metadataBadgeText,
-                    maxNameWidth: compact ? 110 : 200,
-                    showBadge: !compact && displayedURL != nil,
+                    maxNameWidth: compact ? 160 : 220,
+                    showBadge: showBadge && displayedURL != nil,
                     palette: palette,
                     action: copyDisplayedPath
                 )
                 Spacer(minLength: 4)
 
                 // Right zone: Ontide 6-theme swatch pill bar + History sidebar toggle + Appearance quick toggle + Single Settings gear
-                HStack(spacing: 6) {
-                    GlassThemePillBar(palette: palette)
+                HStack(spacing: 4) {
+                    if showThemeBar {
+                        GlassThemePillBar(palette: palette)
+                    }
 
                     ToolbarIconButton(
                         systemName: "sidebar.left",
@@ -126,9 +131,9 @@ struct TopBarView: View {
                         SettingsPresentation.shared.show()
                     }
                 }
-                .layoutPriority(1)
+                .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .frame(width: geometry.size.width, height: CompactWindowSizing.topBarHeight)
             .background {
                 ZStack {
@@ -164,7 +169,7 @@ struct TopBarView: View {
             HStack(spacing: 0) {
                 SegmentCaptureButton(
                     title: "Screenshot".localized,
-                    shortcutHint: compact ? nil : AppShortcut.captureScreenshot.shortcutText,
+                    shortcutHint: AppShortcut.captureScreenshot.shortcutText,
                     systemImage: "viewfinder",
                     showCoralDot: false,
                     isActive: false,
@@ -244,7 +249,7 @@ private struct SegmentCaptureButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 if showCoralDot {
                     Circle()
                         .fill(palette.coral)
@@ -275,17 +280,20 @@ private struct SegmentCaptureButton: View {
                 Text(title)
                     .font(.system(size: 12, weight: isActive ? .semibold : .medium))
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 if let shortcutHint {
                     Text(shortcutHint)
                         .font(.system(size: 10, weight: .regular, design: .monospaced))
                         .foregroundStyle(palette.textTertiary)
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .foregroundStyle(isActive || isHovered ? palette.textPrimary : palette.textSecondary)
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 8)
             .padding(.vertical, 4)
+            .fixedSize(horizontal: true, vertical: false)
             .contentShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
             .background {
                 if isActive {
@@ -367,7 +375,13 @@ private struct DocumentTitleControl: View {
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: url == nil ? nil : maxNameWidth)
+                    .frame(
+                        minWidth: nil,
+                        idealWidth: nil,
+                        maxWidth: url == nil ? nil : maxNameWidth,
+                        alignment: .leading
+                    )
+                    .layoutPriority(1)
 
                 if showBadge && !badge.isEmpty {
                     Text(badge)

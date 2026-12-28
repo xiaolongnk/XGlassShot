@@ -246,7 +246,7 @@ struct SettingsDock: View {
             Divider()
             SettingsRow("Transparency".localized) {
                 HStack(spacing: 10) {
-                    Slider(value: $appearance.transparency, in: 0...0.8, step: 0.05)
+                    Slider(value: $appearance.transparency, in: 0...1.0, step: 0.05)
                         .tint(palette.accent)
                         .accessibilityLabel("Transparency".localized)
                     Text(appearance.transparency, format: .percent.precision(.fractionLength(0)))

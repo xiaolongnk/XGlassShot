@@ -12,11 +12,12 @@ final class GlassCap242CraftTests: XCTestCase {
         XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: 0.0), 1.0, accuracy: 0.0001)
         XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: 0.45), 0.2475, accuracy: 0.0001)
         XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: 0.8), 0.09, accuracy: 0.0001)
+        XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: 1.0), 0.0, accuracy: 0.0001)
         XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: 0.0001), 0.449955, accuracy: 0.0001)
 
         // Out-of-range clamp behavior
         XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: -0.5), 1.0, accuracy: 0.0001)
-        XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: 1.5), 0.09, accuracy: 0.0001)
+        XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: 1.5), 0.0, accuracy: 0.0001)
 
         // Non-finite values fall back safely to default transparency (0.45 -> 0.2475 tint)
         XCTAssertEqual(GlassCapBackdropOpacity.backdropFillOpacity(forTransparency: .nan), 0.2475, accuracy: 0.0001)

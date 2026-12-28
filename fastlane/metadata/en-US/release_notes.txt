@@ -1,1 +1,3 @@
-Copy the exact file path of a captured screenshot in one click from the capture preview. Also includes customizable shortcuts, recent screenshot history and one-click original-image copy.
+XGlassShot 1.2 brings true macOS Liquid Glass frosted materiality with 0%–100% live transparency, plus a brand-new layered Liquid Glass app icon.
+A floating 6-tool live annotation toolbar now appears during selection (Rectangle default, Ellipse, Arrow, Pen, Text, Mosaic, with Undo and lossless burn-in).
+Enjoy a minimalist 3-icon capture pill, live shortcut tooltips, and 2-layer global shortcut conflict detection, along with shorter shot_MMdd_HHmmss filenames and persistent sidebar state.

@@ -9,6 +9,9 @@ struct SettingsDock: View {
     @ObservedObject private var localization = LocalizationManager.shared
     @ObservedObject private var clipboardStore = ClipboardHistoryStore.shared
     @AppStorage(GlassCapPreferences.clickHistoryToCopyKey) private var clickHistoryToCopy = true
+    @AppStorage(GlassCapPreferences.hideCursorWhileRecordingKey) private var hideCursorWhileRecording = GlassCapPreferences.defaultHideCursorWhileRecording
+    @AppStorage(GlassCapPreferences.recordSystemAudioKey) private var recordSystemAudio = GlassCapPreferences.defaultRecordSystemAudio
+    @AppStorage(GlassCapPreferences.recordingFrameRateKey) private var recordingFrameRate = GlassCapPreferences.defaultRecordingFrameRate
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -296,6 +299,31 @@ struct SettingsDock: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .tint(palette.accent)
+            }
+            Divider()
+            SettingsRow("Frame Rate".localized) {
+                Picker("Frame Rate".localized, selection: Binding(
+                    get: { GlassCapPreferences.normalizedRecordingFrameRate(recordingFrameRate) },
+                    set: { recordingFrameRate = GlassCapPreferences.normalizedRecordingFrameRate($0) }
+                )) {
+                    ForEach(GlassCapPreferences.supportedRecordingFrameRates, id: \.self) { rate in
+                        Text("\(rate) fps").tag(rate)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 120)
+                .tint(palette.accent)
+            }
+            Divider()
+            SettingsRow("Hide cursor while recording".localized) {
+                Toggle("Hide cursor while recording".localized, isOn: $hideCursorWhileRecording)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
+            }
+            Divider()
+            SettingsRow("Record system audio".localized) {
+                Toggle("Record system audio".localized, isOn: $recordSystemAudio)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
             }
             Divider()
             SettingsRow("Capture sound".localized) {

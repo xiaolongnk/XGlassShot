@@ -252,7 +252,16 @@
     "Shortcut occupied by another app": "Shortcut occupied by another app",
     "Annotate": "Annotate",
     "Save": "Save",
-    "Annotations saved": "Annotations saved"
+    "Annotations saved": "Annotations saved",
+    "Hide cursor while recording": "Hide cursor while recording",
+    "Record system audio": "Record system audio",
+    "Export Master MP4": "Export Master MP4",
+    "Export Social MP4": "Export Social MP4",
+    "Export Crisp GIF": "Export Crisp GIF",
+    "Exporting Master MP4…": "Exporting Master MP4…",
+    "Exporting Social MP4…": "Exporting Social MP4…",
+    "Exporting Crisp GIF…": "Exporting Crisp GIF…",
+    "Original": "Original"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -507,7 +516,16 @@
     "Shortcut occupied by another app": "快捷键已被其他应用占用",
     "Annotate": "标注",
     "Save": "保存",
-    "Annotations saved": "标注已保存"
+    "Annotations saved": "标注已保存",
+    "Hide cursor while recording": "录制时隐藏光标",
+    "Record system audio": "录制系统音频",
+    "Export Master MP4": "导出母版 MP4",
+    "Export Social MP4": "导出社交 MP4",
+    "Export Crisp GIF": "导出高清 GIF",
+    "Exporting Master MP4…": "正在导出母版 MP4…",
+    "Exporting Social MP4…": "正在导出社交 MP4…",
+    "Exporting Crisp GIF…": "正在导出高清 GIF…",
+    "Original": "原始"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -762,7 +780,16 @@
     "Shortcut occupied by another app": "ショートカットは他のアプリで使用中です",
     "Annotate": "注釈",
     "Save": "保存",
-    "Annotations saved": "注釈を保存しました"
+    "Annotations saved": "注釈を保存しました",
+    "Hide cursor while recording": "録画中はカーソルを隠す",
+    "Record system audio": "システム音声を録音",
+    "Export Master MP4": "マスターMP4を書き出す",
+    "Export Social MP4": "ソーシャルMP4を書き出す",
+    "Export Crisp GIF": "高画質GIFを書き出す",
+    "Exporting Master MP4…": "マスターMP4を書き出し中…",
+    "Exporting Social MP4…": "ソーシャルMP4を書き出し中…",
+    "Exporting Crisp GIF…": "高画質GIFを書き出し中…",
+    "Original": "オリジナル"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -1017,7 +1044,16 @@
     "Shortcut occupied by another app": "Atajo ocupado por otra app",
     "Annotate": "Anotar",
     "Save": "Guardar",
-    "Annotations saved": "Anotaciones guardadas"
+    "Annotations saved": "Anotaciones guardadas",
+    "Hide cursor while recording": "Ocultar el cursor al grabar",
+    "Record system audio": "Grabar audio del sistema",
+    "Export Master MP4": "Exportar MP4 maestro",
+    "Export Social MP4": "Exportar MP4 social",
+    "Export Crisp GIF": "Exportar GIF nítido",
+    "Exporting Master MP4…": "Exportando MP4 maestro…",
+    "Exporting Social MP4…": "Exportando MP4 social…",
+    "Exporting Crisp GIF…": "Exportando GIF nítido…",
+    "Original": "Original"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1272,7 +1308,16 @@
     "Shortcut occupied by another app": "Raccourci utilisé par une autre app",
     "Annotate": "Annoter",
     "Save": "Enregistrer",
-    "Annotations saved": "Annotations enregistrées"
+    "Annotations saved": "Annotations enregistrées",
+    "Hide cursor while recording": "Masquer le curseur pendant l’enregistrement",
+    "Record system audio": "Enregistrer l’audio du système",
+    "Export Master MP4": "Exporter le MP4 maître",
+    "Export Social MP4": "Exporter le MP4 social",
+    "Export Crisp GIF": "Exporter le GIF net",
+    "Exporting Master MP4…": "Exportation du MP4 maître…",
+    "Exporting Social MP4…": "Exportation du MP4 social…",
+    "Exporting Crisp GIF…": "Exportation du GIF net…",
+    "Original": "Original"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1527,7 +1572,16 @@
     "Shortcut occupied by another app": "Kurzbefehl wird von einer anderen App verwendet",
     "Annotate": "Markieren",
     "Save": "Sichern",
-    "Annotations saved": "Markierungen gesichert"
+    "Annotations saved": "Markierungen gesichert",
+    "Hide cursor while recording": "Cursor beim Aufnehmen ausblenden",
+    "Record system audio": "Systemaudio aufnehmen",
+    "Export Master MP4": "Master-MP4 exportieren",
+    "Export Social MP4": "Social-MP4 exportieren",
+    "Export Crisp GIF": "Gestochen scharfes GIF exportieren",
+    "Exporting Master MP4…": "Master-MP4 wird exportiert…",
+    "Exporting Social MP4…": "Social-MP4 wird exportiert…",
+    "Exporting Crisp GIF…": "Gestochen scharfes GIF wird exportiert…",
+    "Original": "Original"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1782,7 +1836,16 @@
     "Shortcut occupied by another app": "다른 앱에서 사용 중인 단축키입니다",
     "Annotate": "주석",
     "Save": "저장",
-    "Annotations saved": "주석이 저장되었습니다"
+    "Annotations saved": "주석이 저장되었습니다",
+    "Hide cursor while recording": "녹화 중 커서 숨기기",
+    "Record system audio": "시스템 오디오 녹음",
+    "Export Master MP4": "마스터 MP4 내보내기",
+    "Export Social MP4": "소셜 MP4 내보내기",
+    "Export Crisp GIF": "선명한 GIF 내보내기",
+    "Exporting Master MP4…": "마스터 MP4 내보내는 중…",
+    "Exporting Social MP4…": "소셜 MP4 내보내는 중…",
+    "Exporting Crisp GIF…": "선명한 GIF 내보내는 중…",
+    "Original": "원본"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -2040,7 +2103,16 @@
     "Shortcut occupied by another app": "快捷鍵已被其他應用程式佔用",
     "Annotate": "標註",
     "Save": "儲存",
-    "Annotations saved": "標註已儲存"
+    "Annotations saved": "標註已儲存",
+    "Hide cursor while recording": "錄製時隱藏游標",
+    "Record system audio": "錄製系統音訊",
+    "Export Master MP4": "匯出母版 MP4",
+    "Export Social MP4": "匯出社群 MP4",
+    "Export Crisp GIF": "匯出高畫質 GIF",
+    "Exporting Master MP4…": "正在匯出母版 MP4…",
+    "Exporting Social MP4…": "正在匯出社群 MP4…",
+    "Exporting Crisp GIF…": "正在匯出高畫質 GIF…",
+    "Original": "原始"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -2298,7 +2370,16 @@
     "Shortcut occupied by another app": "Abbreviazione occupata da un'altra app",
     "Annotate": "Annotate",
     "Save": "Save",
-    "Annotations saved": "Annotations saved"
+    "Annotations saved": "Annotations saved",
+    "Hide cursor while recording": "Nascondi cursore durante la registrazione",
+    "Record system audio": "Registra audio di sistema",
+    "Export Master MP4": "Esporta MP4 master",
+    "Export Social MP4": "Esporta MP4 social",
+    "Export Crisp GIF": "Esporta GIF nitido",
+    "Exporting Master MP4…": "Esportazione MP4 master…",
+    "Exporting Social MP4…": "Esportazione MP4 social…",
+    "Exporting Crisp GIF…": "Esportazione GIF nitido…",
+    "Original": "Originale"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2556,6 +2637,15 @@
     "Shortcut occupied by another app": "Sneltoets wordt gebruikt door een andere app",
     "Annotate": "Annotate",
     "Save": "Save",
-    "Annotations saved": "Annotations saved"
+    "Annotations saved": "Annotations saved",
+    "Hide cursor while recording": "Cursor verbergen tijdens opnemen",
+    "Record system audio": "Systeemaudio opnemen",
+    "Export Master MP4": "Master-MP4 exporteren",
+    "Export Social MP4": "Social-MP4 exporteren",
+    "Export Crisp GIF": "Scherpe GIF exporteren",
+    "Exporting Master MP4…": "Master-MP4 wordt geëxporteerd…",
+    "Exporting Social MP4…": "Social-MP4 wordt geëxporteerd…",
+    "Exporting Crisp GIF…": "Scherpe GIF wordt geëxporteerd…",
+    "Original": "Origineel"
   }
 }

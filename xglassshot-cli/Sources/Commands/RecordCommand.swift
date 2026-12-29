@@ -33,15 +33,270 @@ private func removeState() {
     try? FileManager.default.removeItem(atPath: stateFilePath)
 }
 
-// MARK: - record (parent command)
+// MARK: - record (direct foreground recording + start/stop subcommands)
 
 @available(macOS 10.15, macCatalyst 13, iOS 13, tvOS 13, watchOS 6, *)
 struct RecordCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "record",
-        abstract: "Start or stop screen recording.",
+        abstract: "Record a window or screen directly (foreground), or use `record start` / `record stop`.",
         subcommands: [RecordStart.self, RecordStop.self]
     )
+
+    @Option(name: .long, help: "Screen index (from `xglassshot screens`). Defaults to primary screen.")
+    var screen: Int = 0
+
+    @Option(name: .long, help: "Capture region as x,y,w,h in integer points (top-left origin). Defaults to full screen.")
+    var region: String?
+
+    @Option(name: .long, help: "Record a visible normal app window matched by case-insensitive owner name substring.")
+    var app: String?
+
+    @Option(name: .long, help: "Record an exact visible window by its window_id (see `xglassshot windows`).")
+    var windowId: Int?
+
+    @Option(name: .long, help: "Breathing padding in points around a window capture region so no edge is clipped. Defaults to 0.")
+    var padding: Int = 0
+
+    @Option(name: .long, help: "Recording quality: low, high, or 4k. Defaults to high.")
+    var quality: String = "high"
+
+    @Option(name: .long, help: "Record for N seconds in the foreground, then stop and finalize. Omit to record until SIGINT/SIGTERM.")
+    var duration: Double?
+
+    @Flag(name: .customLong("no-cursor"), help: "Hide the mouse pointer in the recording (cursor-free product demos).")
+    var noCursor: Bool = false
+
+    @Flag(name: .long, help: "Capture system audio alongside the screen.")
+    var audio: Bool = false
+
+    @Option(name: .long, help: "Capture frame rate in frames per second (15–60). Defaults to 60.")
+    var fps: Int = 60
+
+    @Option(name: .long, help: "Composite onto a studio backdrop after recording: peach, aurora, ocean, midnight, slate.")
+    var backdrop: String?
+
+    @Option(name: .long, help: "Output aspect ratio for beautify: original, 16:9, or 9:16. Defaults to original.")
+    var aspect: String = "original"
+
+    @Option(name: .long, help: "Output preset: master (high bitrate MP4), social (< 3 MB MP4), or gif. Defaults to master.")
+    var preset: String = "master"
+
+    @Option(name: .long, help: "Output file path. Defaults to ~/Movies/XGlassShot/lumicat-<timestamp>.<ext>.")
+    var output: String?
+
+    @Option(name: .long, help: "Destination directory for a unique automatic filename. Cannot be combined with --output.")
+    var directory: String?
+
+    @Option(name: .long, help: "Automatic filename prefix; default: lumicat. Cannot be combined with --output.")
+    var prefix: String?
+
+    func run() async throws {
+        do { try await recordForeground() }
+        catch { JSONOutput.failure(error.localizedDescription) }
+    }
+
+    private func recordForeground() async throws {
+        guard let parsedQuality = PixelQuality(cliValue: quality) else {
+            JSONOutput.failure("Invalid --quality. Expected low, high, or 4k.")
+        }
+        guard padding >= 0 else {
+            JSONOutput.failure("Invalid --padding. Expected a non-negative integer in points.")
+        }
+        guard fps >= 1 && fps <= 120 else {
+            JSONOutput.failure("Invalid --fps. Expected an integer between 1 and 120 (typical: 30 or 60).")
+        }
+        if let duration, !(duration > 0) {
+            JSONOutput.failure("Invalid --duration. Expected a positive number of seconds.")
+        }
+        if app != nil && windowId != nil {
+            JSONOutput.failure("Use either --app or --window-id, not both.")
+        }
+        if output != nil && (directory != nil || prefix != nil) {
+            throw CaptureDestination.DestinationError.conflictingOptions
+        }
+
+        var parsedBackdrop: VideoBackdrop?
+        if let backdrop {
+            guard let b = VideoBackdrop(cliValue: backdrop) else {
+                let names = VideoBackdrop.allCases.map(\.rawValue).joined(separator: ", ")
+                JSONOutput.failure("Invalid --backdrop '\(backdrop)'. Use one of: \(names).")
+            }
+            parsedBackdrop = b
+        }
+        guard let parsedAspect = VideoAspect(cliValue: aspect) else {
+            JSONOutput.failure("Invalid --aspect. Expected original, 16:9, or 9:16.")
+        }
+        guard let parsedPreset = VideoExportPreset(cliValue: preset) else {
+            JSONOutput.failure("Invalid --preset. Expected master, social, or gif.")
+        }
+
+        var targetScreen = screen
+        var effectiveRegion = region
+        var targetWindowID: Int?
+
+        if app != nil || windowId != nil {
+            if region != nil { JSONOutput.failure("Do not combine --app/--window-id with --region.") }
+            let window = try WindowService.resolve(app: app, windowID: windowId)
+            if padding == 0 {
+                targetWindowID = window.window_id
+            } else {
+                let placement = try CaptureTargetBuilder.placement(for: window, padding: CGFloat(padding))
+                targetScreen = placement.screenIndex
+                effectiveRegion = CaptureTargetBuilder.regionString(placement.region)
+            }
+        } else {
+            if padding > 0 { JSONOutput.failure("--padding requires --app or --window-id.") }
+            let screens = NSScreen.screens
+            guard targetScreen >= 0, targetScreen < screens.count else {
+                JSONOutput.failure("Screen index is out of range. Use `xglassshot screens` to list displays.")
+            }
+            _ = try CaptureRegion.parse(region, size: screens[targetScreen].frame.size)
+        }
+
+        // Resolve output path and final extension.
+        var outputURL = try CaptureDestination.resolve(output: output, directory: directory, prefix: prefix, recording: true)
+        if let parsedBackdrop {
+            let ext = parsedPreset.preferredExtension
+            if output == nil || outputURL.pathExtension.lowercased() != ext {
+                outputURL = outputURL.deletingPathExtension().appendingPathExtension(ext)
+            }
+            _ = parsedBackdrop
+        }
+        guard !FileManager.default.fileExists(atPath: outputURL.path) else {
+            JSONOutput.failure("Output already exists. No recording was started.")
+        }
+
+        PermissionCheck.requireScreenRecording()
+
+        let beautifying = parsedBackdrop != nil
+        let captureURL = beautifying
+            ? outputURL.deletingLastPathComponent().appendingPathComponent(".lumicat-capture-\(UUID().uuidString).mov")
+            : outputURL
+        try FileManager.default.createDirectory(at: captureURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        let session: ScreenCaptureSession
+        do {
+            session = try ScreenCaptureSession(outputURL: captureURL, quality: parsedQuality, fps: fps, audioEnabled: audio)
+        } catch {
+            JSONOutput.failure("Could not create the recording writer: \(error.localizedDescription)")
+        }
+        let (filter, config) = try await CaptureTargetBuilder.buildFilterAndConfig(
+            screen: targetScreen,
+            region: effectiveRegion,
+            windowId: targetWindowID,
+            quality: parsedQuality,
+            noCursor: noCursor,
+            audio: audio,
+            fps: fps
+        )
+        try await session.start(filter: filter, configuration: config)
+
+        if let duration {
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+        } else {
+            await waitForStopSignal()
+        }
+
+        await session.stopAndFinish()
+
+        if let backdrop = parsedBackdrop {
+            let options = VideoBeautifyOptions(
+                backdrop: backdrop,
+                aspect: parsedAspect,
+                preset: parsedPreset
+            )
+            do {
+                let result = try await VideoBeautifyExporter.export(input: captureURL, output: outputURL, options: options)
+                try? FileManager.default.removeItem(at: captureURL)
+                JSONOutput.success(RecordDirectResponse(
+                    status: "recorded",
+                    output: outputURL.path,
+                    path: outputURL.path,
+                    duration_s: result.duration,
+                    width: result.width,
+                    height: result.height,
+                    fps: fps,
+                    bytes: result.byteSize,
+                    frames: result.frameCount,
+                    backdrop: result.backdrop.rawValue,
+                    aspect: result.aspect.rawValue,
+                    preset: result.preset.rawValue,
+                    cursor: !noCursor,
+                    audio: audio
+                ))
+            } catch {
+                try? FileManager.default.removeItem(at: captureURL)
+                try? FileManager.default.removeItem(at: outputURL)
+                JSONOutput.failure(error.localizedDescription)
+            }
+        }
+
+        try? FileManager.default.removeItem(at: captureURL)
+        let asset = AVURLAsset(url: outputURL)
+        let videoTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
+        guard let track = videoTracks.first,
+              let naturalSize = try? await track.load(.naturalSize),
+              let assetDuration = try? await asset.load(.duration),
+              assetDuration.seconds.isFinite, assetDuration.seconds > 0 else {
+            JSONOutput.failure("Recording did not produce a playable video.")
+        }
+        JSONOutput.success(RecordDirectResponse(
+            status: "recorded",
+            output: outputURL.path,
+            path: outputURL.path,
+            duration_s: assetDuration.seconds,
+            width: Int(naturalSize.width),
+            height: Int(naturalSize.height),
+            fps: fps,
+            bytes: 0,
+            frames: 0,
+            backdrop: nil,
+            aspect: nil,
+            preset: nil,
+            cursor: !noCursor,
+            audio: audio
+        ))
+    }
+
+    private func waitForStopSignal() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let queue = DispatchQueue(label: "com.lumicat.record.signal")
+            var resumed = false
+            let finish: () -> Void = {
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume()
+            }
+            let intSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: queue)
+            intSource.setEventHandler(handler: finish)
+            intSource.resume()
+            let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: queue)
+            termSource.setEventHandler(handler: finish)
+            termSource.resume()
+            signal(SIGINT, SIG_IGN)
+            signal(SIGTERM, SIG_IGN)
+            _ = intSource
+            _ = termSource
+        }
+    }
+}
+
+struct RecordDirectResponse: Encodable {
+    let status: String
+    let output: String
+    let path: String
+    let duration_s: Double
+    let width: Int
+    let height: Int
+    let fps: Int
+    let bytes: Int64
+    let frames: Int
+    let backdrop: String?
+    let aspect: String?
+    let preset: String?
+    let cursor: Bool
+    let audio: Bool
 }
 
 // MARK: - record start
@@ -71,6 +326,15 @@ struct RecordStart: AsyncParsableCommand {
     @Option(name: .long, help: "Recording quality: low, high, or 4k. Defaults to high.")
     var quality: String = "high"
 
+    @Flag(name: .customLong("no-cursor"), help: "Hide the mouse pointer in the recording.")
+    var noCursor: Bool = false
+
+    @Flag(name: .long, help: "Capture system audio alongside the screen.")
+    var audio: Bool = false
+
+    @Option(name: .long, help: "Capture frame rate in frames per second (15–60). Defaults to 60.")
+    var fps: Int = 60
+
     @Option(name: .long, help: "Output file path. Defaults to ~/Movies/XGlassShot/xglassshot-<timestamp>.mov.")
     var output: String?
 
@@ -92,6 +356,9 @@ struct RecordStart: AsyncParsableCommand {
         guard padding >= 0 else {
             JSONOutput.failure("Invalid --padding. Expected a non-negative integer in points.")
         }
+        guard fps >= 1 && fps <= 120 else {
+            JSONOutput.failure("Invalid --fps. Expected an integer between 1 and 120 (typical: 30 or 60).")
+        }
         if app != nil && windowId != nil {
             JSONOutput.failure("Use either --app or --window-id, not both.")
         }
@@ -112,9 +379,9 @@ struct RecordStart: AsyncParsableCommand {
             if padding == 0 {
                 targetWindowID = window.window_id
             } else {
-                let placement = placementForWindow(window, padding: CGFloat(padding))
+                let placement = try CaptureTargetBuilder.placement(for: window, padding: CGFloat(padding))
                 targetScreen = placement.screenIndex
-                effectiveRegion = "\(Int(placement.region.minX)),\(Int(placement.region.minY)),\(Int(placement.region.width)),\(Int(placement.region.height))"
+                effectiveRegion = CaptureTargetBuilder.regionString(placement.region)
             }
         } else {
             if padding > 0 { JSONOutput.failure("--padding requires --app or --window-id.") }
@@ -131,7 +398,9 @@ struct RecordStart: AsyncParsableCommand {
 
         // Build daemon arguments
         let execPath = CommandLine.arguments[0]
-        var args: [String] = ["_record-daemon", "--output", outputURL.path, "--quality", parsedQuality.rawValue]
+        var args: [String] = ["_record-daemon", "--output", outputURL.path, "--quality", parsedQuality.rawValue, "--fps", "\(fps)"]
+        if noCursor { args.append("--no-cursor") }
+        if audio { args.append("--audio") }
         if let wid = targetWindowID {
             args += ["--window-id", "\(wid)"]
         } else {
@@ -170,42 +439,6 @@ struct RecordStart: AsyncParsableCommand {
         try writeState(state)
 
         JSONOutput.success(RecordStartResponse(status: "recording", output: outputURL.path))
-    }
-
-    /// Finds the display hosting the window and returns its display-local padded region.
-    private func placementForWindow(_ window: WindowRecord, padding: CGFloat) -> (screenIndex: Int, region: CGRect) {
-        let screens = NSScreen.screens
-        guard let primaryHeight = screens.first?.frame.height else {
-            JSONOutput.failure("No screens found.")
-        }
-        let windowRect = window.bounds
-        var bestIndex = 0
-        var bestGlobal = CGRect.zero
-        var bestArea: CGFloat = -1
-        for (index, screen) in screens.enumerated() {
-            let frame = screen.frame
-            let global = CGRect(x: frame.minX, y: primaryHeight - frame.maxY,
-                                width: frame.width, height: frame.height)
-            let overlap = global.intersection(windowRect)
-            let area = overlap.isNull ? 0 : overlap.width * overlap.height
-            if area > bestArea {
-                bestArea = area
-                bestIndex = index
-                bestGlobal = global
-            }
-        }
-        let local = CaptureGeometry.localRegion(window: windowRect, screenGlobal: bestGlobal, padding: padding)
-        guard !local.isNull, local.width >= 1, local.height >= 1 else {
-            JSONOutput.failure("The padded window region is outside every display.")
-        }
-        let x = max(0, Int(local.minX.rounded(.down)))
-        let y = max(0, Int(local.minY.rounded(.down)))
-        let right = min(Int(bestGlobal.width), Int(local.maxX.rounded(.up)))
-        let bottom = min(Int(bestGlobal.height), Int(local.maxY.rounded(.up)))
-        guard right > x, bottom > y else {
-            JSONOutput.failure("The padded window region is empty.")
-        }
-        return (bestIndex, CGRect(x: x, y: y, width: right - x, height: bottom - y))
     }
 }
 
@@ -295,67 +528,44 @@ struct RecordDaemon: AsyncParsableCommand {
     @Option(name: .long, help: "Quality: low, high, or 4k.")
     var quality: String = "high"
 
+    @Flag(name: .customLong("no-cursor"), help: "Hide the cursor.")
+    var noCursor: Bool = false
+
+    @Flag(name: .long, help: "Capture system audio.")
+    var audio: Bool = false
+
+    @Option(name: .long, help: "Capture frame rate.")
+    var fps: Int = 60
+
     func run() async throws {
         guard let parsedQuality = PixelQuality(cliValue: quality) else { processExit(1) }
         let outputURL = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
 
-        let filter: SCContentFilter
-        let config = SCStreamConfiguration()
-
-        if let windowId {
-            guard let targetWindow = content.windows.first(where: { $0.windowID == CGWindowID(windowId) }) else {
-                processExit(1)
-            }
-            let frame = targetWindow.frame
-            // Window filtering renders at the native backing resolution (up to 2x);
-            // larger requests are padded black by ScreenCaptureKit.
-            let scaleFactor = min(2.0, captureScale(for: parsedQuality, logicalSize: frame.size))
-            filter = SCContentFilter(desktopIndependentWindow: targetWindow)
-            config.width = max(1, Int((frame.width * scaleFactor).rounded()))
-            config.height = max(1, Int((frame.height * scaleFactor).rounded()))
-            config.showsCursor = false
-        } else {
-            let nsScreens = NSScreen.screens
-            guard screen >= 0 && screen < nsScreens.count else {
-                processExit(1)
-            }
-            let nsScreen = nsScreens[screen]
-
-            let captureRegion: CGRect
-            if let r = region {
-                captureRegion = parseRegion(r, screen: nsScreen)
-            } else {
-                captureRegion = CGRect(origin: .zero, size: nsScreen.frame.size)
-            }
-
-            let scaleFactor = captureScale(for: parsedQuality, logicalSize: captureRegion.size)
-            guard let targetDisplay = findDisplay(for: nsScreen, in: content.displays) else { processExit(1) }
-            let displayRegion = convertToDisplayCoordinates(captureRegion, screen: nsScreen, display: targetDisplay)
-            filter = SCContentFilter(display: targetDisplay, excludingWindows: [])
-            config.sourceRect = displayRegion
-            config.width = max(1, Int(ceil(captureRegion.width * scaleFactor)))
-            config.height = max(1, Int(ceil(captureRegion.height * scaleFactor)))
-            config.showsCursor = true
+        let session: ScreenCaptureSession
+        do {
+            session = try ScreenCaptureSession(outputURL: outputURL, quality: parsedQuality, fps: fps, audioEnabled: audio)
+        } catch {
+            processExit(1)
         }
-
-        config.pixelFormat           = kCVPixelFormatType_32BGRA
-        config.capturesAudio         = false
-        config.minimumFrameInterval  = CMTime(value: 1, timescale: 60)
-        config.queueDepth            = 5
-
-        let session = DaemonRecordingSession(outputURL: outputURL, quality: quality)
-        let stream = SCStream(filter: filter, configuration: config, delegate: session)
-        try stream.addStreamOutput(session, type: .screen, sampleHandlerQueue: session.writerQueue)
-        session.stream = stream
-
-        try await stream.startCapture()
+        let (filter, config): (SCContentFilter, SCStreamConfiguration)
+        do {
+            (filter, config) = try await CaptureTargetBuilder.buildFilterAndConfig(
+                screen: screen,
+                region: region,
+                windowId: windowId,
+                quality: parsedQuality,
+                noCursor: noCursor,
+                audio: audio,
+                fps: fps
+            )
+            try await session.start(filter: filter, configuration: config)
+        } catch {
+            processExit(1)
+        }
 
         // Install SIGTERM handler — stops and finalises the recording then exits
         let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         signal(SIGTERM, SIG_IGN)
-        // main.swift already runs the main run loop. Suspending this async task keeps
-        // the stream and signal source alive without calling dispatch_main off-thread.
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             src.setEventHandler {
                 src.cancel()
@@ -367,166 +577,6 @@ struct RecordDaemon: AsyncParsableCommand {
             src.resume()
         }
         src.cancel()
-    }
-
-    // MARK: Helpers
-
-    private func captureScale(for quality: PixelQuality, logicalSize: CGSize) -> CGFloat {
-        switch quality {
-        case .low: return 1.0
-        case .high: return 2.0
-        case .ultra4k:
-            let longEdge = max(logicalSize.width, logicalSize.height)
-            guard longEdge > 0 else { return 2.0 }
-            return BeautifyLayout.target4KLongEdge / longEdge
-        }
-    }
-
-    private func parseRegion(_ str: String, screen: NSScreen) -> CGRect {
-        let parts = str.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        guard parts.count == 4,
-              let x = Int(parts[0]), let y = Int(parts[1]),
-              let w = Int(parts[2]), let h = Int(parts[3]),
-              w > 0, h > 0 else {
-            JSONOutput.failure("Invalid region. Expected x,y,w,h with positive dimensions.")
-        }
-        return CGRect(x: x, y: y, width: w, height: h)
-    }
-
-    private func findDisplay(for screen: NSScreen, in displays: [SCDisplay]) -> SCDisplay? {
-        guard let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-            return nil
-        }
-        return displays.first(where: { $0.displayID == num.uint32Value })
-    }
-
-    private func convertToDisplayCoordinates(_ region: CGRect, screen: NSScreen, display: SCDisplay) -> CGRect {
-        let displayBounds = CGRect(origin: .zero, size: display.frame.size)
-        guard region.origin.x.isFinite, region.origin.y.isFinite,
-              region.width >= 1, region.height >= 1, displayBounds.contains(region) else {
-            JSONOutput.failure("Capture region is outside the selected display. No capture was made.")
-        }
-        return region
-    }
-}
-
-// MARK: - DaemonRecordingSession
-
-final class DaemonRecordingSession: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-    let writerQueue = DispatchQueue(label: "com.xglassshot.daemon.writer")
-    var stream: SCStream?
-
-    private let outputURL: URL
-    private let quality: String
-    private var assetWriter: AVAssetWriter?
-    private var videoInput: AVAssetWriterInput?
-    private var writerConfigured = false
-    private var isRecording = false
-    private var sessionStartTime: CMTime?
-
-    init(outputURL: URL, quality: String) {
-        self.outputURL = outputURL
-        self.quality   = quality
-        super.init()
-
-        do {
-            assetWriter = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
-        } catch {
-            // Fatal for the daemon
-            processExit(1)
-        }
-        isRecording = true
-    }
-
-    func stopAndFinish() async {
-        isRecording = false
-        if let s = stream {
-            try? await s.stopCapture()
-        }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            writerQueue.async { [weak self] in
-                guard let self = self, let writer = self.assetWriter else {
-                    continuation.resume()
-                    return
-                }
-                guard writer.status == .writing else {
-                    continuation.resume()
-                    return
-                }
-                self.videoInput?.markAsFinished()
-                writer.finishWriting { continuation.resume() }
-            }
-        }
-    }
-
-    // MARK: SCStreamDelegate
-
-    func stream(_ stream: SCStream, didStopWithError error: Error) {
-        isRecording = false
-    }
-
-    // MARK: SCStreamOutput
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, isRecording else { return }
-        guard CMSampleBufferGetNumSamples(sampleBuffer) > 0,
-              CMSampleBufferIsValid(sampleBuffer),
-              CMSampleBufferGetImageBuffer(sampleBuffer) != nil else { return }
-
-        let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-
-        writerQueue.async { [weak self] in
-            guard let self = self, self.isRecording, let writer = self.assetWriter else { return }
-
-            if !self.writerConfigured {
-                guard self.configureWriter(from: sampleBuffer) else { return }
-            }
-
-            guard let input = self.videoInput else { return }
-
-            if writer.status == .unknown {
-                writer.startWriting()
-                writer.startSession(atSourceTime: timestamp)
-                self.sessionStartTime = timestamp
-            }
-
-            guard writer.status == .writing, input.isReadyForMoreMediaData else { return }
-            input.append(sampleBuffer)
-        }
-    }
-
-    // MARK: Private
-
-    private func configureWriter(from sampleBuffer: CMSampleBuffer) -> Bool {
-        guard let writer = assetWriter,
-              let fmt = CMSampleBufferGetFormatDescription(sampleBuffer) else { return false }
-
-        let dims   = CMVideoFormatDescriptionGetDimensions(fmt)
-        let width  = (Int(dims.width)  + 1) & ~1
-        let height = (Int(dims.height) + 1) & ~1
-        let isHigh = (quality != "low")
-        let bitrate = width * height * (isHigh ? 8 : 4)
-
-        let videoSettings: [String: Any] = [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: bitrate,
-                AVVideoProfileLevelKey: isHigh
-                    ? AVVideoProfileLevelH264HighAutoLevel
-                    : AVVideoProfileLevelH264MainAutoLevel
-            ]
-        ]
-
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
-        input.expectsMediaDataInRealTime = true
-        input.transform = .identity
-
-        guard writer.canAdd(input) else { return false }
-        writer.add(input)
-        videoInput      = input
-        writerConfigured = true
-        return true
+        processExit(0)
     }
 }

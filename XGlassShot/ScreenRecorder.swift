@@ -32,10 +32,17 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             config.sourceRect = rect
             config.width = Int(ceil(rect.width * quality.scaleFactor))
             config.height = Int(ceil(rect.height * quality.scaleFactor))
+            let captureAudio = GlassCapPreferences.recordsSystemAudio()
             config.pixelFormat = kCVPixelFormatType_32BGRA
-            config.showsCursor = true
-            config.capturesAudio = false
-            config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+            config.showsCursor = !GlassCapPreferences.hidesCursorWhileRecording()
+            config.capturesAudio = captureAudio
+            if captureAudio {
+                config.sampleRate = 48_000
+                config.channelCount = 2
+                config.excludesCurrentProcessAudio = true
+            }
+            let fps = GlassCapPreferences.recordingFrameRate()
+            config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
             config.queueDepth = 5
             let url = try StorageManager.shared.makeRecoveryRecordingURL()
             recordingURL = url
@@ -43,6 +50,10 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: config, delegate: self)
             self.stream = stream
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: writer.queue)
+            if captureAudio {
+                // System audio is optional: keep recording video if audio cannot attach.
+                try? stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: writer.queue)
+            }
             try await stream.startCapture()
             if let startFailure { throw startFailure }
         } catch {
@@ -74,6 +85,12 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        if type == .audio {
+            do { try writer.appendAudio(sampleBuffer) } catch {
+                // Audio is best-effort: never abort a video recording over one dropped buffer.
+            }
+            return
+        }
         guard type == .screen else { return }
         if let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
            let status = attachments.first?[.status] as? Int,

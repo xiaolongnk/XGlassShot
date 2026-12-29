@@ -20,8 +20,13 @@ struct CapabilitiesCommand: ParsableCommand {
                     result: ["path", "width", "height"]
                 ),
                 CapabilityCommand(
+                    name: "record",
+                    options: ["--app", "--window-id", "--screen", "--region", "--padding", "--quality", "--duration", "--no-cursor", "--audio", "--fps", "--backdrop", "--aspect", "--preset", "--output", "--directory", "--prefix"],
+                    result: ["status", "output", "path", "duration_s", "width", "height", "fps", "bytes", "frames", "cursor", "audio"]
+                ),
+                CapabilityCommand(
                     name: "record start",
-                    options: ["--screen", "--region", "--app", "--window-id", "--padding", "--quality", "--output", "--directory", "--prefix"],
+                    options: ["--screen", "--region", "--app", "--window-id", "--padding", "--quality", "--no-cursor", "--audio", "--fps", "--output", "--directory", "--prefix"],
                     result: ["status", "output"]
                 ),
                 CapabilityCommand(name: "record stop", options: [], result: ["path", "duration_s"]),
@@ -29,6 +34,11 @@ struct CapabilitiesCommand: ParsableCommand {
                     name: "beautify",
                     options: ["--backdrop", "--padding", "--quality", "--output"],
                     result: ["path", "width", "height", "quality", "backdrop", "padding"]
+                ),
+                CapabilityCommand(
+                    name: "beautify-video",
+                    options: ["--backdrop", "--aspect", "--trim-start", "--trim-end", "--preset", "--output"],
+                    result: ["path", "output", "width", "height", "duration_s", "frame_count", "bytes", "backdrop", "aspect", "preset"]
                 ),
                 CapabilityCommand(name: "ocr", options: [], result: ["path", "text", "lines"])
             ],
@@ -40,6 +50,8 @@ struct CapabilitiesCommand: ParsableCommand {
                 "Use --padding <pt> on screenshot/record start/beautify to expand the capture/composite margin so no window edge or shadow is clipped.",
                 "Backdrop presets: peach, aurora, ocean, midnight, slate; or pass a local wallpaper image path to --backdrop.",
                 "Screenshot/beautify with --backdrop composites the window centered with a soft studio shadow, rounded frame and breathing padding.",
+                "`record` (foreground) supports --duration, --no-cursor, --audio, --fps (default 60), and optional --backdrop/--aspect/--preset to beautify the capture in one step.",
+                "`beautify-video <input>` composites video onto a studio backdrop with rounded corners, soft shadow, balanced padding, --aspect original|16:9|9:16, --trim-start/--trim-end, and --preset master|social|gif. Social MP4 targets under 3 MB; GIF samples at 15fps.",
                 "`ocr <image>` uses Apple Vision accurate recognition with zh-Hans and en-US language correction, returning path, text and lines.",
                 "Use --output for an exact path, or --directory and --prefix for unique automatic names.",
                 "Directories are created as needed; automatic prefixes omit /, :, NUL and newlines and are limited to 60 characters.",

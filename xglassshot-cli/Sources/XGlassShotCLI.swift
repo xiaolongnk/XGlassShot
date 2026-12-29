@@ -4,9 +4,9 @@ import Foundation
 @available(macOS 10.15, macCatalyst 13, iOS 13, tvOS 13, watchOS 6, *)
 struct XGlassShotCLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "xglassshot",
-        abstract: "XGlassShot CLI — screenshot and screen recording for AI agents.",
-        version: "2.0.0",
+        commandName: "lumicat",
+        abstract: "LumiCat CLI v3 — studio-grade screen capture, video recording, beautify-video, and OCR for humans and AI agents.",
+        version: "3.0.0",
         subcommands: [
             CapabilitiesCommand.self,
             ScreensCommand.self,
@@ -14,6 +14,7 @@ struct XGlassShotCLI: AsyncParsableCommand {
             ScreenshotCommand.self,
             RecordCommand.self,
             BeautifyCommand.self,
+            BeautifyVideoCommand.self,
             OCRCommand.self,
             RecordDaemon.self  // hidden; invoked by `record start` internally
         ]

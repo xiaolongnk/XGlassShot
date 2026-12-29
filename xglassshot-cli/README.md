@@ -120,6 +120,40 @@ Stop response:
 {"duration_s": 12.4, "path": "/Users/you/Movies/XGlassShot/xglassshot_20261017-143201-000-A1B2C3D4.mov"}
 ```
 
+### Studio recording & Beautify Video (CLI v3)
+
+Direct foreground recording with cursor-free capture, system audio, 60fps default, and optional one-step beautify:
+
+```bash
+# 6s cursor-free 60fps window recording with system audio, composited to a 16:9 aurora studio MP4
+lumicat record --app HappyDiary --duration 6 --no-cursor --audio --fps 60 \
+  --backdrop aurora --aspect 16:9 --preset master --output /tmp/demo.mp4
+
+# Compact < 3 MB social export (bitrate auto-computed from duration)
+lumicat record --window-id 106843 --duration 12 --no-cursor \
+  --backdrop midnight --aspect 9:16 --preset social --output /tmp/social.mp4
+
+# Raw recording until SIGINT/SIGTERM (no --duration)
+lumicat record --app ReadOwl --no-cursor --audio --fps 60 --output /tmp/raw.mov
+```
+
+`record start` / `record stop` also accept `--no-cursor`, `--audio` and `--fps`.
+
+Beautify an existing video (trim, studio backdrop, rounded corners, shadow, aspect framing, MP4/GIF):
+
+```bash
+lumicat beautify-video input.mov --backdrop peach --aspect 16:9 \
+  --trim-start 0.8 --trim-end 12.4 --preset master --output master.mp4
+
+lumicat beautify-video input.mov --backdrop ocean --aspect 9:16 \
+  --trim-start 1.0 --trim-end 8.0 --preset social --output social.mp4   # < 3 MB
+
+lumicat beautify-video input.mov --backdrop slate --aspect original \
+  --trim-start 0 --trim-end 5 --preset gif --output crisp.gif          # 15fps GIF
+```
+
+Presets: `master` (high-bitrate H.264 MP4 with faststart), `social` (auto bitrate kept comfortably under 3 MB), `gif` (native ImageIO 15fps GIF). Backdrops: `peach`, `aurora`, `ocean`, `midnight`, `slate`. Aspects: `original`, `16:9` (1920×1080 / 1280×720), `9:16` (1080×1920 / 720×1280). Everything uses pure Apple frameworks (ScreenCaptureKit, AVFoundation, CoreGraphics, ImageIO) and is App Sandbox safe.
+
 ### Errors
 
 Runtime capture failures exit with code 1 and print a JSON error object:

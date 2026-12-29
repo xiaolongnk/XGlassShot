@@ -6,6 +6,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     let queue = DispatchQueue(label: "com.glasscap.writer")
     private var writer: AVAssetWriter?
     private var input: AVAssetWriterInput?
+    private var audioInput: AVAssetWriterInput?
     private var url: URL?
     private var bitrateFactor = 4
     private var finishing = false
@@ -15,7 +16,9 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
             queue.async {
                 do {
                     guard self.writer == nil else { throw RecordingWriterError.busy }
-                    self.writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+                    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+                    writer.shouldOptimizeForNetworkUse = true
+                    self.writer = writer
                     self.url = url
                     self.bitrateFactor = bitrateFactor
                     continuation.resume()
@@ -38,7 +41,12 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
                 AVVideoCodecKey: AVVideoCodecType.h264,
                 AVVideoWidthKey: width, AVVideoHeightKey: height,
-                AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: width * height * bitrateFactor]
+                AVVideoCompressionPropertiesKey: [
+                    AVVideoAverageBitRateKey: max(1_000_000, width * height * bitrateFactor),
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                    AVVideoMaxKeyFrameIntervalKey: 60,
+                    AVVideoAllowFrameReorderingKey: true
+                ]
             ])
             input.expectsMediaDataInRealTime = true
             guard writer.canAdd(input) else { throw RecordingWriterError.setupFailed }
@@ -52,6 +60,30 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         guard writer.status == .writing else { throw writer.error ?? RecordingWriterError.writeFailed }
         guard let input, input.isReadyForMoreMediaData else { return }
         guard input.append(sample) else { throw writer.error ?? RecordingWriterError.writeFailed }
+    }
+
+    /// Appends a system-audio sample. Audio track creation is lazy and
+    /// best-effort so video capture still succeeds if audio is unavailable.
+    func appendAudio(_ sample: CMSampleBuffer) throws {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard !finishing, let writer, writer.status == .writing else { return }
+        guard CMSampleBufferIsValid(sample), CMSampleBufferGetNumSamples(sample) > 0 else { return }
+        if audioInput == nil {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 48_000,
+                AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: 128_000
+            ])
+            input.expectsMediaDataInRealTime = true
+            guard writer.canAdd(input) else { return }
+            writer.add(input)
+            self.audioInput = input
+        }
+        guard let audioInput, audioInput.isReadyForMoreMediaData else { return }
+        if !audioInput.append(sample) {
+            throw writer.error ?? RecordingWriterError.writeFailed
+        }
     }
 
     func finish() async throws -> URL {
@@ -74,6 +106,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
                 }
                 self.finishing = true
                 self.input?.markAsFinished()
+                self.audioInput?.markAsFinished()
                 writer.finishWriting {
                     self.queue.async {
                         self.reset()
@@ -100,6 +133,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     private func reset() {
         writer = nil
         input = nil
+        audioInput = nil
         url = nil
         finishing = false
     }

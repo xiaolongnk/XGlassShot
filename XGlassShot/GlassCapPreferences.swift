@@ -79,6 +79,54 @@ nonisolated enum GlassCapPreferences {
         defaults.set(tool.rawValue, forKey: annotationToolKey)
     }
 
+    // MARK: - Studio Recording Preferences
+
+    static let hideCursorWhileRecordingKey = "recordingHideCursor"
+    static let recordSystemAudioKey = "recordingSystemAudio"
+    static let recordingFrameRateKey = "recordingFrameRate"
+
+    static let defaultHideCursorWhileRecording = false
+    static let defaultRecordSystemAudio = false
+    static let defaultRecordingFrameRate = 60
+    static let supportedRecordingFrameRates = [30, 60]
+
+    static func hidesCursorWhileRecording(in defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: hideCursorWhileRecordingKey) != nil else {
+            return defaultHideCursorWhileRecording
+        }
+        return defaults.bool(forKey: hideCursorWhileRecordingKey)
+    }
+
+    static func setHidesCursorWhileRecording(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: hideCursorWhileRecordingKey)
+    }
+
+    static func recordsSystemAudio(in defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: recordSystemAudioKey) != nil else {
+            return defaultRecordSystemAudio
+        }
+        return defaults.bool(forKey: recordSystemAudioKey)
+    }
+
+    static func setRecordsSystemAudio(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: recordSystemAudioKey)
+    }
+
+    static func normalizedRecordingFrameRate(_ value: Int) -> Int {
+        supportedRecordingFrameRates.contains(value) ? value : defaultRecordingFrameRate
+    }
+
+    static func recordingFrameRate(in defaults: UserDefaults = .standard) -> Int {
+        guard defaults.object(forKey: recordingFrameRateKey) != nil else {
+            return defaultRecordingFrameRate
+        }
+        return normalizedRecordingFrameRate(defaults.integer(forKey: recordingFrameRateKey))
+    }
+
+    static func setRecordingFrameRate(_ value: Int, in defaults: UserDefaults = .standard) {
+        defaults.set(normalizedRecordingFrameRate(value), forKey: recordingFrameRateKey)
+    }
+
     static func hasCompletedOnboarding(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: onboardingCompletedKey)
     }

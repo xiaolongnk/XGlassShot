@@ -321,6 +321,50 @@ final class StorageManager: ObservableObject {
         return try await saveWithPanel(data: data, filename: baseFilename, fileType: .gif)
     }
 
+    /// Save an exported video (MP4/GIF) from a staged temporary file to the
+    /// configured destination, falling back to a save panel when needed.
+    func saveExportedVideo(from stagedURL: URL, prefix: String = "", fileExtension: String = "mp4") async throws -> URL {
+        let ext = fileExtension.lowercased()
+        let isGIF = ext == "gif"
+        let baseFilename = CaptureFileStore.filename(prefix: prefix, extension: ext)
+
+        if let (directory, releaseAccess) = getTargetDirectory() {
+            defer {
+                if releaseAccess {
+                    directory.stopAccessingSecurityScopedResource()
+                }
+            }
+            let filename = CaptureFileStore.availableFilename(prefix: prefix, extension: ext, in: directory)
+            let destinationURL = directory.appendingPathComponent(filename)
+            do {
+                try FileManager.default.copyItem(at: stagedURL, to: destinationURL)
+                updateLastCapture(url: destinationURL)
+                playCaptureConfirmation()
+                return destinationURL
+            } catch {
+                print("Silent save export failed: \(error)")
+            }
+        }
+
+        let savePanel = NSSavePanel()
+        savePanel.nameFieldStringValue = baseFilename
+        savePanel.allowedContentTypes = [isGIF ? .gif : .mpeg4Movie]
+        savePanel.canCreateDirectories = true
+        savePanel.isExtensionHidden = false
+        savePanel.directoryURL = defaultSaveDirectory
+        let response = await savePanel.begin()
+        guard response == .OK, let destinationURL = savePanel.url else {
+            throw StorageError.saveCancelled
+        }
+        if FileManager.default.fileExists(atPath: destinationURL.path) {
+            try? FileManager.default.removeItem(at: destinationURL)
+        }
+        try FileManager.default.copyItem(at: stagedURL, to: destinationURL)
+        updateLastCapture(url: destinationURL)
+        playCaptureConfirmation()
+        return destinationURL
+    }
+
     func cleanupRecoveryRecording(at url: URL) {
         recordingSaved(from: url)
     }

@@ -267,7 +267,7 @@ struct CapturePreviewView: View {
 
         ZStack {
             if isVideo, let url = displayedURL {
-                videoPreview(url: url, palette: palette)
+                videoPreview(url: url, palette: palette, maxHeight: contentHeight)
                     .accessibilityLabel("Capture preview".localized)
             } else if isGIF, let url = displayedURL {
                 gifPreview(url: url, palette: palette)
@@ -291,8 +291,8 @@ struct CapturePreviewView: View {
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: postAnnotation.isOpen)
     }
 
-    private func videoPreview(url: URL, palette: StudioPalette) -> some View {
-        VideoPreviewCard(url: url, palette: palette)
+    private func videoPreview(url: URL, palette: StudioPalette, maxHeight: CGFloat) -> some View {
+        VideoPreviewCard(url: url, palette: palette, toast: toast, maxHeight: maxHeight)
     }
 
     private func gifPreview(url: URL, palette: StudioPalette) -> some View {
@@ -1256,27 +1256,35 @@ private struct SidebarHistoryCard: View {
 private struct VideoPreviewCard: View {
     let url: URL
     let palette: StudioPalette
+    let toast: ToastPresenter
+    let maxHeight: CGFloat
 
     @State private var aspectRatio: CGFloat = 16.0 / 9.0
 
     var body: some View {
-        EmbeddedVideoPlayerView(url: url)
-            .aspectRatio(aspectRatio, contentMode: .fit)
-            .background(Color.black)
-            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: 1)
-            )
-            .shadow(color: palette.previewShadow, radius: 24, y: 12)
-            .task(id: url) {
-                let accessed = url.startAccessingSecurityScopedResource()
-                let metadata = await CaptureThumbnail.videoMetadata(at: url)
-                if accessed { url.stopAccessingSecurityScopedResource() }
-                guard !Task.isCancelled, let metadata,
-                      metadata.naturalSize.width > 1, metadata.naturalSize.height > 1 else { return }
-                aspectRatio = metadata.naturalSize.width / metadata.naturalSize.height
-            }
+        VStack(spacing: 10) {
+            EmbeddedVideoPlayerView(url: url)
+                .aspectRatio(aspectRatio, contentMode: .fit)
+                .frame(maxHeight: max(150, maxHeight - 172))
+                .background(Color.black)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
+                )
+                .shadow(color: palette.previewShadow, radius: 24, y: 12)
+
+            VideoStudioBar(url: url, palette: palette, toast: toast)
+                .frame(maxWidth: 620)
+        }
+        .task(id: url) {
+            let accessed = url.startAccessingSecurityScopedResource()
+            let metadata = await CaptureThumbnail.videoMetadata(at: url)
+            if accessed { url.stopAccessingSecurityScopedResource() }
+            guard !Task.isCancelled, let metadata,
+                  metadata.naturalSize.width > 1, metadata.naturalSize.height > 1 else { return }
+            aspectRatio = metadata.naturalSize.width / metadata.naturalSize.height
+        }
     }
 }
 

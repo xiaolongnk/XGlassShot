@@ -9,9 +9,49 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     private var audioInput: AVAssetWriterInput?
     private var url: URL?
     private var bitrateFactor = 4
+    private var explicitVideoBitrate: Int?
+    private var frameRate = 60
+    private var mixerSystemEnabled = true
+    private var mixerMicrophoneEnabled = false
+    private var mixer: StereoAudioMixer?
+    private var sessionStartTime: CMTime?
     private var finishing = false
 
+    /// Legacy/v2.0 entry point: bitrate is derived from frame dimensions × bitrateFactor.
     func prepare(url: URL, bitrateFactor: Int) async throws {
+        try await prepare(url: url,
+                          explicitBitrate: nil,
+                          bitrateFactor: bitrateFactor,
+                          fps: 60,
+                          systemAudioEnabled: true,
+                          microphoneEnabled: false)
+    }
+
+    /// v2.1 studio entry point: explicit H.264 High Profile bitrate (24–35 Mbps
+    /// for 4K, 12–16 Mbps for 1080p) plus optional system + microphone mixing.
+    func prepare(
+        url: URL,
+        videoBitrate: Int,
+        fps: Int,
+        systemAudioEnabled: Bool,
+        microphoneEnabled: Bool
+    ) async throws {
+        try await prepare(url: url,
+                          explicitBitrate: max(1_000_000, videoBitrate),
+                          bitrateFactor: 4,
+                          fps: fps,
+                          systemAudioEnabled: systemAudioEnabled,
+                          microphoneEnabled: microphoneEnabled)
+    }
+
+    private func prepare(
+        url: URL,
+        explicitBitrate: Int?,
+        bitrateFactor: Int,
+        fps: Int,
+        systemAudioEnabled: Bool,
+        microphoneEnabled: Bool
+    ) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {
                 do {
@@ -21,6 +61,29 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
                     self.writer = writer
                     self.url = url
                     self.bitrateFactor = bitrateFactor
+                    self.explicitVideoBitrate = explicitBitrate
+                    self.frameRate = max(15, min(fps, 120))
+                    self.mixerSystemEnabled = systemAudioEnabled
+                    self.mixerMicrophoneEnabled = microphoneEnabled
+                    self.mixer = nil
+                    self.sessionStartTime = nil
+                    self.input = nil
+                    self.audioInput = nil
+                    // AVAssetWriter requires all inputs to be added before startWriting();
+                    // configure the mixed AAC 48 kHz stereo 192 kbps audio track upfront.
+                    if systemAudioEnabled || microphoneEnabled {
+                        let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                            AVFormatIDKey: kAudioFormatMPEG4AAC,
+                            AVSampleRateKey: StereoAudioMixer.sampleRate,
+                            AVNumberOfChannelsKey: StereoAudioMixer.channelCount,
+                            AVEncoderBitRateKey: StereoAudioMixer.bitrate
+                        ])
+                        audio.expectsMediaDataInRealTime = true
+                        if writer.canAdd(audio) {
+                            writer.add(audio)
+                            self.audioInput = audio
+                        }
+                    }
                     continuation.resume()
                 } catch { continuation.resume(throwing: error) }
             }
@@ -38,52 +101,57 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
             let dimensions = CMVideoFormatDescriptionGetDimensions(format)
             let width = (Int(dimensions.width) + 1) & ~1
             let height = (Int(dimensions.height) + 1) & ~1
-            let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            let bitrate = explicitVideoBitrate ?? max(1_000_000, width * height * bitrateFactor)
+            let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
                 AVVideoCodecKey: AVVideoCodecType.h264,
                 AVVideoWidthKey: width, AVVideoHeightKey: height,
                 AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: max(1_000_000, width * height * bitrateFactor),
+                    AVVideoAverageBitRateKey: bitrate,
                     AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                    AVVideoMaxKeyFrameIntervalKey: 60,
+                    AVVideoMaxKeyFrameIntervalKey: max(frameRate * 2, 30),
                     AVVideoAllowFrameReorderingKey: true
                 ]
             ])
-            input.expectsMediaDataInRealTime = true
-            guard writer.canAdd(input) else { throw RecordingWriterError.setupFailed }
-            writer.add(input)
-            self.input = input
+            videoInput.expectsMediaDataInRealTime = true
+            guard writer.canAdd(videoInput) else { throw RecordingWriterError.setupFailed }
+            writer.add(videoInput)
+            self.input = videoInput
         }
         if writer.status == .unknown {
             guard writer.startWriting() else { throw writer.error ?? RecordingWriterError.setupFailed }
-            writer.startSession(atSourceTime: CMSampleBufferGetPresentationTimeStamp(sample))
+            let start = CMSampleBufferGetPresentationTimeStamp(sample)
+            writer.startSession(atSourceTime: start)
+            sessionStartTime = start
         }
         guard writer.status == .writing else { throw writer.error ?? RecordingWriterError.writeFailed }
         guard let input, input.isReadyForMoreMediaData else { return }
         guard input.append(sample) else { throw writer.error ?? RecordingWriterError.writeFailed }
     }
 
-    /// Appends a system-audio sample. Audio track creation is lazy and
-    /// best-effort so video capture still succeeds if audio is unavailable.
-    func appendAudio(_ sample: CMSampleBuffer) throws {
+    /// Appends system-audio or microphone samples. Both sources are mixed into
+    /// a single AAC 48 kHz stereo 192 kbps track. Best-effort so video capture
+    /// still succeeds if audio is unavailable.
+    func appendAudio(_ sample: CMSampleBuffer, source: AudioSampleSource = .system) throws {
         dispatchPrecondition(condition: .onQueue(queue))
-        guard !finishing, let writer, writer.status == .writing else { return }
+        guard !finishing, let writer, writer.status == .writing, let sessionStartTime else { return }
         guard CMSampleBufferIsValid(sample), CMSampleBufferGetNumSamples(sample) > 0 else { return }
-        if audioInput == nil {
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: 48_000,
-                AVNumberOfChannelsKey: 2,
-                AVEncoderBitRateKey: 128_000
-            ])
-            input.expectsMediaDataInRealTime = true
-            guard writer.canAdd(input) else { return }
-            writer.add(input)
-            self.audioInput = input
+        guard audioInput != nil else { return }
+        switch source {
+        case .system: guard mixerSystemEnabled else { return }
+        case .microphone: guard mixerMicrophoneEnabled else { return }
         }
-        guard let audioInput, audioInput.isReadyForMoreMediaData else { return }
-        if !audioInput.append(sample) {
-            throw writer.error ?? RecordingWriterError.writeFailed
+        if mixer == nil {
+            let newMixer = StereoAudioMixer(
+                minimumPTS: sessionStartTime,
+                systemEnabled: mixerSystemEnabled,
+                microphoneEnabled: mixerMicrophoneEnabled
+            ) { [weak self] mixedSample in
+                guard let self, let input = self.audioInput, input.isReadyForMoreMediaData else { return }
+                _ = input.append(mixedSample)
+            }
+            self.mixer = newMixer
         }
+        mixer?.process(sample, source: source)
     }
 
     func finish() async throws -> URL {
@@ -105,6 +173,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
                     return
                 }
                 self.finishing = true
+                self.mixer?.finish()
                 self.input?.markAsFinished()
                 self.audioInput?.markAsFinished()
                 writer.finishWriting {
@@ -134,7 +203,10 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         writer = nil
         input = nil
         audioInput = nil
+        mixer = nil
+        sessionStartTime = nil
         url = nil
+        explicitVideoBitrate = nil
         finishing = false
     }
 }

@@ -83,15 +83,25 @@ enum CaptureTargetBuilder {
         return rect
     }
 
-    static func captureScale(for quality: PixelQuality, logicalSize: CGSize) -> CGFloat {
-        switch quality {
-        case .low: return 1.0
-        case .high: return 2.0
-        case .ultra4k:
-            let longEdge = max(logicalSize.width, logicalSize.height)
-            guard longEdge > 0 else { return 2.0 }
-            return BeautifyLayout.target4KLongEdge / longEdge
+    /// Backing scale of the display hosting a top-left-origin CGWindow rect.
+    static func backingScale(forWindowRect windowRect: CGRect) -> CGFloat {
+        let screens = NSScreen.screens
+        guard let primaryHeight = screens.first?.frame.height else { return 2.0 }
+        var bestIndex = 0
+        var bestArea: CGFloat = -1
+        for (index, screen) in screens.enumerated() {
+            let frame = screen.frame
+            let global = CGRect(x: frame.minX, y: primaryHeight - frame.maxY,
+                                width: frame.width, height: frame.height)
+            let overlap = global.intersection(windowRect)
+            let area = overlap.isNull ? 0 : overlap.width * overlap.height
+            if area > bestArea {
+                bestArea = area
+                bestIndex = index
+            }
         }
+        let scale = screens.indices.contains(bestIndex) ? screens[bestIndex].backingScaleFactor : 2.0
+        return RecordingSpec.normalizedBackingScale(scale)
     }
 
     private static func findDisplay(for screen: NSScreen, in displays: [SCDisplay]) -> SCDisplay? {
@@ -102,7 +112,8 @@ enum CaptureTargetBuilder {
     }
 
     /// Builds the ScreenCaptureKit filter and configuration for a recording.
-    /// Supports cursor-free capture, system audio and custom frame rate.
+    /// True 2x Retina physical pixel sizing (capped 4K/1080p), cursor-free
+    /// capture, system audio, microphone audio and custom frame rate.
     @available(macOS 14.0, *)
     static func buildFilterAndConfig(
         screen: Int,
@@ -111,21 +122,28 @@ enum CaptureTargetBuilder {
         quality: PixelQuality,
         noCursor: Bool,
         audio: Bool,
+        mic: Bool = false,
         fps: Int
     ) async throws -> (filter: SCContentFilter, config: SCStreamConfiguration) {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let filter: SCContentFilter
         let config = SCStreamConfiguration()
+        let tier = quality.recordingTier
 
         if let windowId {
             guard let targetWindow = content.windows.first(where: { $0.windowID == CGWindowID(windowId) }) else {
                 throw CaptureTargetError.windowUnavailable(windowId)
             }
             let frame = targetWindow.frame
-            let scaleFactor = min(2.0, captureScale(for: quality, logicalSize: frame.size))
+            let backingScale = backingScale(forWindowRect: frame)
+            let pixelSize = RecordingSpec.targetPixelSize(
+                logicalSize: frame.size,
+                backingScale: backingScale,
+                tier: tier
+            )
             filter = SCContentFilter(desktopIndependentWindow: targetWindow)
-            config.width = max(1, Int((frame.width * scaleFactor).rounded()))
-            config.height = max(1, Int((frame.height * scaleFactor).rounded()))
+            config.width = max(2, Int(pixelSize.width))
+            config.height = max(2, Int(pixelSize.height))
         } else {
             let nsScreens = NSScreen.screens
             guard screen >= 0 && screen < nsScreens.count else {
@@ -134,7 +152,11 @@ enum CaptureTargetBuilder {
             let nsScreen = nsScreens[screen]
             let captureRegion = try region.map { try parseRegion($0, screen: nsScreen) }
                 ?? CGRect(origin: .zero, size: nsScreen.frame.size)
-            let scaleFactor = captureScale(for: quality, logicalSize: captureRegion.size)
+            let pixelSize = RecordingSpec.targetPixelSize(
+                logicalSize: captureRegion.size,
+                backingScale: nsScreen.backingScaleFactor,
+                tier: tier
+            )
             guard let targetDisplay = findDisplay(for: nsScreen, in: content.displays) else {
                 throw CaptureTargetError.displayUnavailable
             }
@@ -146,17 +168,22 @@ enum CaptureTargetBuilder {
             }
             filter = SCContentFilter(display: targetDisplay, excludingWindows: [])
             config.sourceRect = captureRegion
-            config.width = max(1, Int(ceil(captureRegion.width * scaleFactor)))
-            config.height = max(1, Int(ceil(captureRegion.height * scaleFactor)))
+            config.width = max(2, Int(pixelSize.width))
+            config.height = max(2, Int(pixelSize.height))
         }
 
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.showsCursor = !noCursor
-        config.capturesAudio = audio
-        if audio {
+        config.capturesAudio = audio || mic
+        if audio || mic {
             config.sampleRate = 48_000
             config.channelCount = 2
             config.excludesCurrentProcessAudio = true
+        }
+        if mic {
+            if #available(macOS 15.0, *) {
+                config.captureMicrophone = true
+            }
         }
         let normalizedFPS = VideoBeautifyMath.normalizedFPS(fps)
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(normalizedFPS))
@@ -180,35 +207,51 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
     private let quality: PixelQuality
     private let fps: Int
     private let audioEnabled: Bool
+    private let micEnabled: Bool
     private let fileType: AVFileType
 
     private var assetWriter: AVAssetWriter?
     private var videoInput: AVAssetWriterInput?
     private var audioInput: AVAssetWriterInput?
+    private var mixer: StereoAudioMixer?
     private var writerConfigured = false
-    private var audioConfigured = false
     private var isRecording = true
     private var sessionStartTime: CMTime?
     private var lastVideoTime: CMTime?
     private var finished = false
 
-    init(outputURL: URL, quality: PixelQuality, fps: Int, audioEnabled: Bool) throws {
+    init(outputURL: URL, quality: PixelQuality, fps: Int, audioEnabled: Bool, micEnabled: Bool = false) throws {
         self.outputURL = outputURL
         self.quality = quality
         self.fps = VideoBeautifyMath.normalizedFPS(fps)
         self.audioEnabled = audioEnabled
+        self.micEnabled = micEnabled
         self.fileType = outputURL.pathExtension.lowercased() == "mp4" ? .mp4 : .mov
         super.init()
         do {
             let writer = try AVAssetWriter(outputURL: outputURL, fileType: fileType)
             writer.shouldOptimizeForNetworkUse = true
+            // AVAssetWriter requires all inputs to be added before startWriting().
+            if audioEnabled || micEnabled {
+                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: StereoAudioMixer.sampleRate,
+                    AVNumberOfChannelsKey: StereoAudioMixer.channelCount,
+                    AVEncoderBitRateKey: StereoAudioMixer.bitrate
+                ])
+                input.expectsMediaDataInRealTime = true
+                if writer.canAdd(input) {
+                    writer.add(input)
+                    audioInput = input
+                }
+            }
             assetWriter = writer
         } catch {
             throw error
         }
     }
 
-    /// Attaches both screen and (optionally) audio outputs and starts capture.
+    /// Attaches screen and (optionally) system-audio / microphone outputs and starts capture.
     func start(filter: SCContentFilter, configuration: SCStreamConfiguration) async throws {
         let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
         self.stream = stream
@@ -216,6 +259,11 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
         if audioEnabled {
             // Audio is best-effort: never fail a video recording if audio cannot attach.
             try? stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: writerQueue)
+        }
+        if micEnabled {
+            if #available(macOS 15.0, *) {
+                try? stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: writerQueue)
+            }
         }
         try await stream.startCapture()
     }
@@ -238,6 +286,7 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
                     continuation.resume()
                     return
                 }
+                self.mixer?.finish()
                 self.videoInput?.markAsFinished()
                 self.audioInput?.markAsFinished()
                 writer.finishWriting {
@@ -278,7 +327,11 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
         case .screen:
             handleVideo(sampleBuffer)
         case .audio:
-            handleAudio(sampleBuffer)
+            handleAudio(sampleBuffer, source: .system)
+        case .microphone:
+            if #available(macOS 15.0, *) {
+                handleAudio(sampleBuffer, source: .microphone)
+            }
         default:
             break
         }
@@ -315,36 +368,30 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
         }
     }
 
-    private func handleAudio(_ sampleBuffer: CMSampleBuffer) {
-        guard audioEnabled,
-              CMSampleBufferIsValid(sampleBuffer),
+    private func handleAudio(_ sampleBuffer: CMSampleBuffer, source: AudioSampleSource) {
+        switch source {
+        case .system: guard audioEnabled else { return }
+        case .microphone: guard micEnabled else { return }
+        }
+        guard CMSampleBufferIsValid(sampleBuffer),
               CMSampleBufferGetNumSamples(sampleBuffer) > 0,
               let writer = assetWriter,
               writerConfigured, writer.status == .writing,
               let start = sessionStartTime else { return }
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        guard CMTimeCompare(pts, start) >= 0 else { return }
 
-        if !audioConfigured {
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: 48_000,
-                AVNumberOfChannelsKey: 2,
-                AVEncoderBitRateKey: 128_000
-            ])
-            input.expectsMediaDataInRealTime = true
-            guard writer.canAdd(input) else {
-                audioConfigured = true
-                return
+        guard audioInput != nil else { return }
+        if mixer == nil {
+            let newMixer = StereoAudioMixer(
+                minimumPTS: start,
+                systemEnabled: audioEnabled,
+                microphoneEnabled: micEnabled
+            ) { [weak self] mixedSample in
+                guard let self, let input = self.audioInput, input.isReadyForMoreMediaData else { return }
+                _ = input.append(mixedSample)
             }
-            writer.add(input)
-            audioInput = input
-            audioConfigured = true
+            mixer = newMixer
         }
-        guard let audioInput else { return }
-        if audioInput.isReadyForMoreMediaData {
-            audioInput.append(sampleBuffer)
-        }
+        mixer?.process(sampleBuffer, source: source)
     }
 
     private func configureWriter(from sampleBuffer: CMSampleBuffer) -> Bool {
@@ -353,18 +400,20 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
         let dims = CMVideoFormatDescriptionGetDimensions(fmt)
         let width = (Int(dims.width) + 1) & ~1
         let height = (Int(dims.height) + 1) & ~1
-        let isHigh = quality != .low
-        let fpsFactor = fps > 30 ? 1.25 : 1.0
-        let bitrate = Int(Double(width * height) * (isHigh ? 8.0 : 4.0) * fpsFactor)
+        let bitrate = RecordingSpec.videoBitrate(
+            pixelSize: CGSize(width: width, height: height),
+            fps: fps,
+            tier: quality.recordingTier
+        )
 
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: max(1_000_000, bitrate),
-                AVVideoProfileLevelKey: isHigh ? AVVideoProfileLevelH264HighAutoLevel : AVVideoProfileLevelH264MainAutoLevel,
-                AVVideoMaxKeyFrameIntervalKey: fps * 2,
+                AVVideoAverageBitRateKey: bitrate,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                AVVideoMaxKeyFrameIntervalKey: max(fps * 2, 30),
                 AVVideoAllowFrameReorderingKey: true
             ]
         ]

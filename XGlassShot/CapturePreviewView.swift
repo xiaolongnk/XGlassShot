@@ -89,6 +89,14 @@ struct CapturePreviewView: View {
 
                     previewContent(palette: palette, size: size, compact: compact)
 
+                    if overlayManager.isRecording {
+                        RecordingBarView(palette: palette)
+                            .padding(.top, 14)
+                            .frame(width: size.width, height: size.height, alignment: .top)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .zIndex(6)
+                    }
+
                     if postAnnotation.isOpen && isImage && !isGIF && previewThumbnail != nil {
                         floatingAnnotationToolbar(palette: palette, compact: compact)
                             .padding(.top, 14)
@@ -260,7 +268,7 @@ struct CapturePreviewView: View {
     @ViewBuilder
     private func previewContent(palette: StudioPalette, size: CGSize, compact: Bool) -> some View {
         let horizontal: CGFloat = compact ? 20 : 44
-        let top: CGFloat = postAnnotation.isOpen ? 68 : (compact ? 20 : 34)
+        let top: CGFloat = (postAnnotation.isOpen || overlayManager.isRecording) ? 68 : (compact ? 20 : 34)
         let bottom: CGFloat = 88
         let contentHeight = max(0, size.height - top - bottom)
         let contentWidth = max(0, size.width - horizontal * 2)

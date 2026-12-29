@@ -21,12 +21,12 @@ struct CapabilitiesCommand: ParsableCommand {
                 ),
                 CapabilityCommand(
                     name: "record",
-                    options: ["--app", "--window-id", "--screen", "--region", "--padding", "--quality", "--duration", "--no-cursor", "--audio", "--fps", "--backdrop", "--aspect", "--preset", "--output", "--directory", "--prefix"],
-                    result: ["status", "output", "path", "duration_s", "width", "height", "fps", "bytes", "frames", "cursor", "audio"]
+                    options: ["--app", "--window-id", "--screen", "--region", "--padding", "--quality", "--duration", "--no-cursor", "--audio", "--mic", "--fps", "--backdrop", "--aspect", "--preset", "--output", "--directory", "--prefix"],
+                    result: ["status", "output", "path", "duration_s", "width", "height", "fps", "bytes", "frames", "cursor", "audio", "mic", "quality"]
                 ),
                 CapabilityCommand(
                     name: "record start",
-                    options: ["--screen", "--region", "--app", "--window-id", "--padding", "--quality", "--no-cursor", "--audio", "--fps", "--output", "--directory", "--prefix"],
+                    options: ["--screen", "--region", "--app", "--window-id", "--padding", "--quality", "--no-cursor", "--audio", "--mic", "--fps", "--output", "--directory", "--prefix"],
                     result: ["status", "output"]
                 ),
                 CapabilityCommand(name: "record stop", options: [], result: ["path", "duration_s"]),
@@ -44,13 +44,14 @@ struct CapabilitiesCommand: ParsableCommand {
             ],
             notes: [
                 "List screens before selecting an index; regions use display-local top-left points.",
-                "Quality is low (1x compact), high (2x native Retina) or 4k (3840px long edge / 4K canvas).",
+                "Recording quality is `4k` (default: true 2x Retina physical pixels capped at 3840×2160, H.264 High Profile 24–35 Mbps) or `1080p` (capped at 1920×1080, 12–16 Mbps). Screenshot/beautify also accept `low`/`high`/`4k`.",
                 "`windows` lists on-screen normal app windows (layer 0, non-empty bounds) as JSON.",
                 "Use --app <name> (case-insensitive substring on owner name, largest/frontmost match) or --window-id <id> for pixel-exact window capture and recording.",
                 "Use --padding <pt> on screenshot/record start/beautify to expand the capture/composite margin so no window edge or shadow is clipped.",
                 "Backdrop presets: peach, aurora, ocean, midnight, slate; or pass a local wallpaper image path to --backdrop.",
                 "Screenshot/beautify with --backdrop composites the window centered with a soft studio shadow, rounded frame and breathing padding.",
-                "`record` (foreground) supports --duration, --no-cursor, --audio, --fps (default 60), and optional --backdrop/--aspect/--preset to beautify the capture in one step.",
+                "`record` (foreground) supports --duration, --no-cursor, --audio (system audio), --mic (microphone mixed with system audio into AAC 48 kHz stereo 192 kbps), --fps (default 60), --quality 4k|1080p (default 4k), and optional --backdrop/--aspect/--preset to beautify the capture in one step.",
+                "Use --region x,y,w,h to record any custom screen region (for example two apps side by side) at true 2x Retina quality with audio.",
                 "`beautify-video <input>` composites video onto a studio backdrop with rounded corners, soft shadow, balanced padding, --aspect original|16:9|9:16, --trim-start/--trim-end, and --preset master|social|gif. Social MP4 targets under 3 MB; GIF samples at 15fps.",
                 "`ocr <image>` uses Apple Vision accurate recognition with zh-Hans and en-US language correction, returning path, text and lines.",
                 "Use --output for an exact path, or --directory and --prefix for unique automatic names.",

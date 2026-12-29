@@ -28,31 +28,65 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
                 throw CaptureGeometryError.displayUnavailable
             }
             let rect = try convertToDisplayCoordinates(region, screen: screen, display: display)
+            // True Retina physical pixels: logical points × display backingScaleFactor,
+            // capped cleanly at 3840×2160 (4K) or 1920×1080 (1080p).
+            let pixelSize = RecordingSpec.targetPixelSize(
+                logicalSize: rect.size,
+                backingScale: screen.backingScaleFactor,
+                tier: quality.tier
+            )
+            let fps = GlassCapPreferences.recordingFrameRate()
+            let captureAudio = GlassCapPreferences.recordsSystemAudio()
+            var captureMic = GlassCapPreferences.recordsMicrophone()
+            if captureMic {
+                let granted = await AVCaptureDevice.requestAccess(for: .audio)
+                if !granted { captureMic = false }
+                if #available(macOS 15.0, *) {
+                    // ScreenCaptureKit microphone capture is available on macOS 15+.
+                } else {
+                    captureMic = false
+                }
+            }
             let config = SCStreamConfiguration()
             config.sourceRect = rect
-            config.width = Int(ceil(rect.width * quality.scaleFactor))
-            config.height = Int(ceil(rect.height * quality.scaleFactor))
-            let captureAudio = GlassCapPreferences.recordsSystemAudio()
+            config.width = max(2, Int(pixelSize.width))
+            config.height = max(2, Int(pixelSize.height))
             config.pixelFormat = kCVPixelFormatType_32BGRA
             config.showsCursor = !GlassCapPreferences.hidesCursorWhileRecording()
-            config.capturesAudio = captureAudio
-            if captureAudio {
-                config.sampleRate = 48_000
-                config.channelCount = 2
+            config.capturesAudio = captureAudio || captureMic
+            config.sampleRate = 48_000
+            config.channelCount = 2
+            if captureAudio || captureMic {
                 config.excludesCurrentProcessAudio = true
             }
-            let fps = GlassCapPreferences.recordingFrameRate()
+            if captureMic {
+                if #available(macOS 15.0, *) {
+                    config.captureMicrophone = true
+                }
+            }
             config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
             config.queueDepth = 5
             let url = try StorageManager.shared.makeRecoveryRecordingURL()
             recordingURL = url
-            try await writer.prepare(url: url, bitrateFactor: quality.videoBitrateFactor)
+            let bitrate = RecordingSpec.videoBitrate(pixelSize: pixelSize, fps: fps, tier: quality.tier)
+            try await writer.prepare(
+                url: url,
+                videoBitrate: bitrate,
+                fps: fps,
+                systemAudioEnabled: captureAudio,
+                microphoneEnabled: captureMic
+            )
             let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: config, delegate: self)
             self.stream = stream
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: writer.queue)
             if captureAudio {
                 // System audio is optional: keep recording video if audio cannot attach.
                 try? stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: writer.queue)
+            }
+            if captureMic {
+                if #available(macOS 15.0, *) {
+                    try? stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: writer.queue)
+                }
             }
             try await stream.startCapture()
             if let startFailure { throw startFailure }
@@ -86,8 +120,14 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 
     nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         if type == .audio {
-            do { try writer.appendAudio(sampleBuffer) } catch {
+            do { try writer.appendAudio(sampleBuffer, source: .system) } catch {
                 // Audio is best-effort: never abort a video recording over one dropped buffer.
+            }
+            return
+        }
+        if #available(macOS 15.0, *), type == .microphone {
+            do { try writer.appendAudio(sampleBuffer, source: .microphone) } catch {
+                // Microphone is best-effort: never abort a video recording.
             }
             return
         }

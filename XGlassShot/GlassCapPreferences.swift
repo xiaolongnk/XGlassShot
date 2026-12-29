@@ -83,12 +83,25 @@ nonisolated enum GlassCapPreferences {
 
     static let hideCursorWhileRecordingKey = "recordingHideCursor"
     static let recordSystemAudioKey = "recordingSystemAudio"
+    static let recordMicrophoneKey = "recordingMicrophone"
     static let recordingFrameRateKey = "recordingFrameRate"
 
     static let defaultHideCursorWhileRecording = false
     static let defaultRecordSystemAudio = false
+    static let defaultRecordMicrophone = false
     static let defaultRecordingFrameRate = 60
     static let supportedRecordingFrameRates = [30, 60]
+
+    static func recordsMicrophone(in defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: recordMicrophoneKey) != nil else {
+            return defaultRecordMicrophone
+        }
+        return defaults.bool(forKey: recordMicrophoneKey)
+    }
+
+    static func setRecordsMicrophone(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: recordMicrophoneKey)
+    }
 
     static func hidesCursorWhileRecording(in defaults: UserDefaults = .standard) -> Bool {
         guard defaults.object(forKey: hideCursorWhileRecordingKey) != nil else {

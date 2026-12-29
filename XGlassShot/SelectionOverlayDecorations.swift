@@ -554,17 +554,17 @@ struct DimensionBadge: View {
 
             // Quality indicator
             HStack(spacing: 3) {
-                Image(systemName: quality == .high ? "sparkles" : "hare")
+                Image(systemName: quality == .ultra4k ? "sparkles" : "rectangle.inset.filled")
                     .font(.system(size: 9, weight: .semibold))
                 Text(quality.title)
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
             }
-            .foregroundColor(quality == .high ? .yellow : .cyan)
+            .foregroundColor(quality == .ultra4k ? .yellow : .cyan)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(
                 Capsule()
-                    .fill(quality == .high ? Color.yellow.opacity(0.2) : Color.cyan.opacity(0.2))
+                    .fill(quality == .ultra4k ? Color.yellow.opacity(0.2) : Color.cyan.opacity(0.2))
             )
 
 
@@ -580,7 +580,7 @@ struct DimensionBadge: View {
         .clipShape(Capsule())
         .overlay(
             Capsule()
-                .stroke(quality == .high ? Color.yellow.opacity(0.3) : Color.cyan.opacity(0.3), lineWidth: 1)
+                .stroke(quality == .ultra4k ? Color.yellow.opacity(0.3) : Color.cyan.opacity(0.3), lineWidth: 1)
         )
     }
 }

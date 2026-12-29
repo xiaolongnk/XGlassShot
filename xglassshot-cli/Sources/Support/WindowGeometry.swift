@@ -95,28 +95,39 @@ enum CaptureGeometry {
     }
 }
 
-/// 3-tier output quality.
+/// Output quality tiers. Recording uses `4k` (default) and `1080p`;
+/// `low`/`high` remain accepted as legacy aliases.
 enum PixelQuality: String, CaseIterable {
     case low = "low"
     case high = "high"
+    case hd1080 = "1080p"
     case ultra4k = "4k"
 
     init?(cliValue: String) {
         switch cliValue.lowercased() {
         case "low": self = .low
         case "high": self = .high
-        case "4k", "ultra", "ultra4k": self = .ultra4k
+        case "1080p", "1080", "fullhd", "fhd", "hd": self = .hd1080
+        case "4k", "ultra", "ultra4k", "2160p", "uhd": self = .ultra4k
         default: return nil
         }
     }
 
     var label: String { rawValue }
 
+    /// Studio recording tier used for true Retina pixel sizing and bitrate.
+    var recordingTier: RecordingQualityTier {
+        switch self {
+        case .ultra4k, .high: return .ultra4k
+        case .hd1080, .low: return .hd1080
+        }
+    }
+
     /// Scale factor for direct screen/display capture (pixels per point).
     func directCaptureScale(for logicalSize: CGSize) -> CGFloat {
         switch self {
         case .low: return 1.0
-        case .high: return 2.0
+        case .high, .hd1080: return 2.0
         case .ultra4k:
             let longEdge = max(logicalSize.width, logicalSize.height)
             guard longEdge > 0 else { return 2.0 }
@@ -149,7 +160,7 @@ struct BeautifyLayout: Equatable {
         let scale: CGFloat
         switch quality {
         case .low: scale = 1.0
-        case .high: scale = 2.0
+        case .high, .hd1080: scale = 2.0
         case .ultra4k: scale = target4KLongEdge / max(logicalWidth, logicalHeight)
         }
 

@@ -46,7 +46,7 @@ struct TopBarView: View {
                   let dims = imageDimensions(for: url) {
             parts.append("\(Int(dims.width))×\(Int(dims.height))")
         } else {
-            parts.append(shortcuts.captureQuality == .high ? "2×" : "1×")
+            parts.append(shortcuts.captureQuality == .ultra4k ? "4K" : "1080p")
         }
 
         return parts.joined(separator: " · ")

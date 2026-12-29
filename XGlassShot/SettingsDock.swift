@@ -11,6 +11,7 @@ struct SettingsDock: View {
     @AppStorage(GlassCapPreferences.clickHistoryToCopyKey) private var clickHistoryToCopy = true
     @AppStorage(GlassCapPreferences.hideCursorWhileRecordingKey) private var hideCursorWhileRecording = GlassCapPreferences.defaultHideCursorWhileRecording
     @AppStorage(GlassCapPreferences.recordSystemAudioKey) private var recordSystemAudio = GlassCapPreferences.defaultRecordSystemAudio
+    @AppStorage(GlassCapPreferences.recordMicrophoneKey) private var recordMicrophone = GlassCapPreferences.defaultRecordMicrophone
     @AppStorage(GlassCapPreferences.recordingFrameRateKey) private var recordingFrameRate = GlassCapPreferences.defaultRecordingFrameRate
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -323,6 +324,11 @@ struct SettingsDock: View {
             Divider()
             SettingsRow("Record system audio".localized) {
                 Toggle("Record system audio".localized, isOn: $recordSystemAudio)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
+            }
+            Divider()
+            SettingsRow("Record microphone".localized) {
+                Toggle("Record microphone".localized, isOn: $recordMicrophone)
                     .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
             }
             Divider()

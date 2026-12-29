@@ -29,38 +29,55 @@ enum RecordingFormat: String, CaseIterable, Identifiable {
 }
 
 enum CaptureQuality: String, CaseIterable {
-    case low = "efficiency"      // 1x scale, lower bitrate - optimized for size
-    case high = "highQuality"    // 2x scale (Retina), higher bitrate - full quality
+    case hd1080 = "1080p"     // 1080p Full HD, 12–16 Mbps H.264 High Profile
+    case ultra4k = "4k"       // 4K Ultra HD (default), true 2x Retina cap 3840×2160, 24–35 Mbps
+
+    var tier: RecordingQualityTier {
+        switch self {
+        case .hd1080: return .hd1080
+        case .ultra4k: return .ultra4k
+        }
+    }
 
     var title: String {
-        self == .high ? "Retina · 2×".localized : "Standard · 1×".localized
+        switch self {
+        case .ultra4k: return "4K Ultra HD".localized
+        case .hd1080: return "1080p Full HD".localized
+        }
     }
 
     var displayName: String {
         switch self {
-        case .low: return "Low".localized
-        case .high: return "High".localized
+        case .ultra4k: return "4K".localized
+        case .hd1080: return "1080p".localized
         }
     }
 
     var description: String {
         switch self {
-        case .low: return "Low file size, 1x scale".localized
-        case .high: return "Best resolution, 2x scale".localized
+        case .ultra4k: return "True 2x Retina 4K · 24–35 Mbps".localized
+        case .hd1080: return "1080p Full HD · 12–16 Mbps".localized
         }
     }
 
+    /// Legacy screenshot scaling factor (2x native Retina for 4K, 1x for 1080p).
     var scaleFactor: CGFloat {
         switch self {
-        case .low: return 1.0
-        case .high: return 2.0
+        case .ultra4k: return 2.0
+        case .hd1080: return 1.0
         }
     }
 
-    var videoBitrateFactor: Int {
-        switch self {
-        case .low: return 4    // ~4 bits per pixel
-        case .high: return 12    // ~12 bits per pixel
+    var isUltra4k: Bool { self == .ultra4k }
+
+    /// Migrates legacy "efficiency"/"highQuality" saved values into v2.1 tiers.
+    static func restored(from raw: String?) -> CaptureQuality? {
+        guard let raw else { return nil }
+        if let direct = CaptureQuality(rawValue: raw) { return direct }
+        switch raw.lowercased() {
+        case "highquality", "high", "retina": return .ultra4k
+        case "efficiency", "low", "standard": return .hd1080
+        default: return nil
         }
     }
 }
@@ -122,7 +139,7 @@ final class ShortcutsManager: ObservableObject {
             UserDefaults.standard.set(currentPrefix, forKey: "currentPrefix")
         }
     }
-    @Published var captureQuality: CaptureQuality = .low {
+    @Published var captureQuality: CaptureQuality = .ultra4k {
         didSet {
             UserDefaults.standard.set(captureQuality.rawValue, forKey: "captureQuality")
             if !isRestoringPreferences && captureQuality != oldValue { showQualityFeedback() }
@@ -140,7 +157,7 @@ final class ShortcutsManager: ObservableObject {
 
     private init() {
         if let savedMode = UserDefaults.standard.string(forKey: "captureQuality"),
-           let mode = CaptureQuality(rawValue: savedMode) {
+           let mode = CaptureQuality.restored(from: savedMode) {
             captureQuality = mode
         }
         
@@ -313,7 +330,7 @@ final class ShortcutsManager: ObservableObject {
     }
 
     func toggleQuality() {
-        captureQuality = (captureQuality == .low) ? .high : .low
+        captureQuality = (captureQuality == .ultra4k) ? .hd1080 : .ultra4k
     }
 
 
@@ -404,9 +421,9 @@ struct QualityFeedbackView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: mode == .high ? "sparkles" : "hare")
+            Image(systemName: mode == .ultra4k ? "sparkles" : "rectangle.inset.filled")
                 .font(.system(size: 20, weight: .medium))
-                .foregroundColor(mode == .high ? .yellow : .cyan)
+                .foregroundColor(mode == .ultra4k ? .yellow : .cyan)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(mode.title)
@@ -417,7 +434,7 @@ struct QualityFeedbackView: View {
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                 if AppShortcut.toggleQuality.usesDefaultShortcut {
-                    Text("Q = Quality · 1× ↔ 2×".localized)
+                    Text("Q = Quality · 4K ↔ 1080p".localized)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -431,7 +448,7 @@ struct QualityFeedbackView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(mode == .high ? Color.yellow.opacity(0.3) : Color.cyan.opacity(0.3), lineWidth: 1)
+                .stroke(mode == .ultra4k ? Color.yellow.opacity(0.3) : Color.cyan.opacity(0.3), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 5)
         .padding(8)

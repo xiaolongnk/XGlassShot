@@ -261,7 +261,18 @@
     "Exporting Master MP4…": "Exporting Master MP4…",
     "Exporting Social MP4…": "Exporting Social MP4…",
     "Exporting Crisp GIF…": "Exporting Crisp GIF…",
-    "Original": "Original"
+    "Original": "Original",
+    "Stop": "Stop",
+    "4K Ultra HD": "4K Ultra HD",
+    "1080p Full HD": "1080p Full HD",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "True 2x Retina 4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p Full HD · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = Quality · 4K ↔ 1080p",
+    "Record microphone": "Record microphone",
+    "System Audio": "System Audio",
+    "Microphone": "Microphone"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -525,7 +536,18 @@
     "Exporting Master MP4…": "正在导出母版 MP4…",
     "Exporting Social MP4…": "正在导出社交 MP4…",
     "Exporting Crisp GIF…": "正在导出高清 GIF…",
-    "Original": "原始"
+    "Original": "原始",
+    "Stop": "停止",
+    "4K Ultra HD": "4K 超高清",
+    "1080p Full HD": "1080p 全高清",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "真 2× Retina 4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p 全高清 · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = 画质 · 4K ↔ 1080p",
+    "Record microphone": "录制麦克风",
+    "System Audio": "系统音频",
+    "Microphone": "麦克风"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -789,7 +811,18 @@
     "Exporting Master MP4…": "マスターMP4を書き出し中…",
     "Exporting Social MP4…": "ソーシャルMP4を書き出し中…",
     "Exporting Crisp GIF…": "高画質GIFを書き出し中…",
-    "Original": "オリジナル"
+    "Original": "オリジナル",
+    "Stop": "停止",
+    "4K Ultra HD": "4K ウルトラHD",
+    "1080p Full HD": "1080p フルHD",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "真の2倍Retina 4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080pフルHD · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = 画質 · 4K ↔ 1080p",
+    "Record microphone": "マイクを録音",
+    "System Audio": "システムオーディオ",
+    "Microphone": "マイク"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -1053,7 +1086,18 @@
     "Exporting Master MP4…": "Exportando MP4 maestro…",
     "Exporting Social MP4…": "Exportando MP4 social…",
     "Exporting Crisp GIF…": "Exportando GIF nítido…",
-    "Original": "Original"
+    "Original": "Original",
+    "Stop": "Detener",
+    "4K Ultra HD": "4K Ultra HD",
+    "1080p Full HD": "1080p Full HD",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "4K Retina 2x real · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p Full HD · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = Calidad · 4K ↔ 1080p",
+    "Record microphone": "Grabar micrófono",
+    "System Audio": "Audio del sistema",
+    "Microphone": "Micrófono"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1317,7 +1361,18 @@
     "Exporting Master MP4…": "Exportation du MP4 maître…",
     "Exporting Social MP4…": "Exportation du MP4 social…",
     "Exporting Crisp GIF…": "Exportation du GIF net…",
-    "Original": "Original"
+    "Original": "Original",
+    "Stop": "Arrêter",
+    "4K Ultra HD": "4K Ultra HD",
+    "1080p Full HD": "1080p Full HD",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "Vrai Retina 2x 4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p Full HD · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = Qualité · 4K ↔ 1080p",
+    "Record microphone": "Enregistrer le micro",
+    "System Audio": "Audio système",
+    "Microphone": "Microphone"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1581,7 +1636,18 @@
     "Exporting Master MP4…": "Master-MP4 wird exportiert…",
     "Exporting Social MP4…": "Social-MP4 wird exportiert…",
     "Exporting Crisp GIF…": "Gestochen scharfes GIF wird exportiert…",
-    "Original": "Original"
+    "Original": "Original",
+    "Stop": "Stopp",
+    "4K Ultra HD": "4K Ultra HD",
+    "1080p Full HD": "1080p Full HD",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "Echtes 2x-Retina-4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p Full HD · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = Qualität · 4K ↔ 1080p",
+    "Record microphone": "Mikrofon aufnehmen",
+    "System Audio": "Systemaudio",
+    "Microphone": "Mikrofon"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1845,7 +1911,18 @@
     "Exporting Master MP4…": "마스터 MP4 내보내는 중…",
     "Exporting Social MP4…": "소셜 MP4 내보내는 중…",
     "Exporting Crisp GIF…": "선명한 GIF 내보내는 중…",
-    "Original": "원본"
+    "Original": "원본",
+    "Stop": "중지",
+    "4K Ultra HD": "4K 울트라 HD",
+    "1080p Full HD": "1080p 풀 HD",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "진정한 2배 Retina 4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p 풀 HD · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = 화질 · 4K ↔ 1080p",
+    "Record microphone": "마이크 녹음",
+    "System Audio": "시스템 오디오",
+    "Microphone": "마이크"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -2112,7 +2189,18 @@
     "Exporting Master MP4…": "正在匯出母版 MP4…",
     "Exporting Social MP4…": "正在匯出社群 MP4…",
     "Exporting Crisp GIF…": "正在匯出高畫質 GIF…",
-    "Original": "原始"
+    "Original": "原始",
+    "Stop": "停止",
+    "4K Ultra HD": "4K 超高畫質",
+    "1080p Full HD": "1080p 高畫質",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "真 2× Retina 4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p 高畫質 · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = 畫質 · 4K ↔ 1080p",
+    "Record microphone": "錄製麥克風",
+    "System Audio": "系統音訊",
+    "Microphone": "麥克風"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -2379,7 +2467,18 @@
     "Exporting Master MP4…": "Esportazione MP4 master…",
     "Exporting Social MP4…": "Esportazione MP4 social…",
     "Exporting Crisp GIF…": "Esportazione GIF nitido…",
-    "Original": "Originale"
+    "Original": "Originale",
+    "Stop": "Interrompi",
+    "4K Ultra HD": "4K Ultra HD",
+    "1080p Full HD": "1080p Full HD",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "Vero Retina 2x 4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p Full HD · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = Qualità · 4K ↔ 1080p",
+    "Record microphone": "Registra microfono",
+    "System Audio": "Audio di sistema",
+    "Microphone": "Microfono"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2646,6 +2745,17 @@
     "Exporting Master MP4…": "Master-MP4 wordt geëxporteerd…",
     "Exporting Social MP4…": "Social-MP4 wordt geëxporteerd…",
     "Exporting Crisp GIF…": "Scherpe GIF wordt geëxporteerd…",
-    "Original": "Origineel"
+    "Original": "Origineel",
+    "Stop": "Stop",
+    "4K Ultra HD": "4K Ultra HD",
+    "1080p Full HD": "1080p Full HD",
+    "4K": "4K",
+    "1080p": "1080p",
+    "True 2x Retina 4K · 24–35 Mbps": "Echte 2x Retina 4K · 24–35 Mbps",
+    "1080p Full HD · 12–16 Mbps": "1080p Full HD · 12–16 Mbps",
+    "Q = Quality · 4K ↔ 1080p": "Q = Kwaliteit · 4K ↔ 1080p",
+    "Record microphone": "Microfoon opnemen",
+    "System Audio": "Systeemaudio",
+    "Microphone": "Microfoon"
   }
 }

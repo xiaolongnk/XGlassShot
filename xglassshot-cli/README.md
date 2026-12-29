@@ -125,9 +125,15 @@ Stop response:
 Direct foreground recording with cursor-free capture, system audio, 60fps default, and optional one-step beautify:
 
 ```bash
-# 6s cursor-free 60fps window recording with system audio, composited to a 16:9 aurora studio MP4
-lumicat record --app HappyDiary --duration 6 --no-cursor --audio --fps 60 \
+# 6s cursor-free 60fps 4K window recording with system audio + microphone, composited to a 16:9 aurora studio MP4
+lumicat record --app HappyDiary --duration 6 --no-cursor --audio --mic --fps 60 --quality 4k \
   --backdrop aurora --aspect 16:9 --preset master --output /tmp/demo.mp4
+
+# Two apps side by side: record a 1440x900pt custom region at true 2x Retina 2880x1800 with mic + system audio
+lumicat record --region 0,120,1440,900 --quality 4k --audio --mic --no-cursor --duration 15 --output /tmp/dual-app.mp4
+
+# 1080p Full HD (12–16 Mbps H.264 High Profile)
+lumicat record --app ReadOwl --quality 1080p --mic --no-cursor --duration 8 --output /tmp/readowl-1080p.mp4
 
 # Compact < 3 MB social export (bitrate auto-computed from duration)
 lumicat record --window-id 106843 --duration 12 --no-cursor \
@@ -137,7 +143,9 @@ lumicat record --window-id 106843 --duration 12 --no-cursor \
 lumicat record --app ReadOwl --no-cursor --audio --fps 60 --output /tmp/raw.mov
 ```
 
-`record start` / `record stop` also accept `--no-cursor`, `--audio` and `--fps`.
+`--quality 4k` (default) captures at true 2x Retina physical pixels capped cleanly at 3840×2160 with H.264 High Profile at 24–35 Mbps; `--quality 1080p` caps at 1920×1080 with 12–16 Mbps. `--mic` enables microphone capture on macOS 15+ and mixes it with system audio into a single AAC 48 kHz stereo 192 kbps track; if the microphone is unavailable, system audio keeps recording gracefully. `--region x,y,w,h` records any custom screen region (e.g. two apps side by side) at true Retina 4K with audio.
+
+`record start` / `record stop` also accept `--no-cursor`, `--audio`, `--mic`, `--fps` and `--quality 4k|1080p`.
 
 Beautify an existing video (trim, studio backdrop, rounded corners, shadow, aspect framing, MP4/GIF):
 

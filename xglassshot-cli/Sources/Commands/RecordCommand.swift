@@ -58,8 +58,8 @@ struct RecordCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Breathing padding in points around a window capture region so no edge is clipped. Defaults to 0.")
     var padding: Int = 0
 
-    @Option(name: .long, help: "Recording quality: low, high, or 4k. Defaults to high.")
-    var quality: String = "high"
+    @Option(name: .long, help: "Recording quality: 4k (default, true 2x Retina capped 3840×2160, 24–35 Mbps) or 1080p (1920×1080 cap, 12–16 Mbps).")
+    var quality: String = "4k"
 
     @Option(name: .long, help: "Record for N seconds in the foreground, then stop and finalize. Omit to record until SIGINT/SIGTERM.")
     var duration: Double?
@@ -69,6 +69,9 @@ struct RecordCommand: AsyncParsableCommand {
 
     @Flag(name: .long, help: "Capture system audio alongside the screen.")
     var audio: Bool = false
+
+    @Flag(name: .long, help: "Capture microphone audio and mix it with system audio into AAC 48 kHz stereo 192 kbps.")
+    var mic: Bool = false
 
     @Option(name: .long, help: "Capture frame rate in frames per second (15–60). Defaults to 60.")
     var fps: Int = 60
@@ -98,7 +101,7 @@ struct RecordCommand: AsyncParsableCommand {
 
     private func recordForeground() async throws {
         guard let parsedQuality = PixelQuality(cliValue: quality) else {
-            JSONOutput.failure("Invalid --quality. Expected low, high, or 4k.")
+            JSONOutput.failure("Invalid --quality. Expected 4k or 1080p.")
         }
         guard padding >= 0 else {
             JSONOutput.failure("Invalid --padding. Expected a non-negative integer in points.")
@@ -177,7 +180,7 @@ struct RecordCommand: AsyncParsableCommand {
 
         let session: ScreenCaptureSession
         do {
-            session = try ScreenCaptureSession(outputURL: captureURL, quality: parsedQuality, fps: fps, audioEnabled: audio)
+            session = try ScreenCaptureSession(outputURL: captureURL, quality: parsedQuality, fps: fps, audioEnabled: audio, micEnabled: mic)
         } catch {
             JSONOutput.failure("Could not create the recording writer: \(error.localizedDescription)")
         }
@@ -188,6 +191,7 @@ struct RecordCommand: AsyncParsableCommand {
             quality: parsedQuality,
             noCursor: noCursor,
             audio: audio,
+            mic: mic,
             fps: fps
         )
         try await session.start(filter: filter, configuration: config)
@@ -223,7 +227,9 @@ struct RecordCommand: AsyncParsableCommand {
                     aspect: result.aspect.rawValue,
                     preset: result.preset.rawValue,
                     cursor: !noCursor,
-                    audio: audio
+                    audio: audio || mic,
+                    mic: mic,
+                    quality: parsedQuality.recordingTier.rawValue
                 ))
             } catch {
                 try? FileManager.default.removeItem(at: captureURL)
@@ -255,7 +261,9 @@ struct RecordCommand: AsyncParsableCommand {
             aspect: nil,
             preset: nil,
             cursor: !noCursor,
-            audio: audio
+            audio: audio || mic,
+            mic: mic,
+            quality: parsedQuality.recordingTier.rawValue
         ))
     }
 
@@ -297,6 +305,8 @@ struct RecordDirectResponse: Encodable {
     let preset: String?
     let cursor: Bool
     let audio: Bool
+    let mic: Bool
+    let quality: String
 }
 
 // MARK: - record start
@@ -323,14 +333,17 @@ struct RecordStart: AsyncParsableCommand {
     @Option(name: .long, help: "Breathing padding in points around a window capture region so no edge is clipped. Defaults to 0.")
     var padding: Int = 0
 
-    @Option(name: .long, help: "Recording quality: low, high, or 4k. Defaults to high.")
-    var quality: String = "high"
+    @Option(name: .long, help: "Recording quality: 4k (default, true 2x Retina capped 3840×2160, 24–35 Mbps) or 1080p (1920×1080 cap, 12–16 Mbps).")
+    var quality: String = "4k"
 
     @Flag(name: .customLong("no-cursor"), help: "Hide the mouse pointer in the recording.")
     var noCursor: Bool = false
 
     @Flag(name: .long, help: "Capture system audio alongside the screen.")
     var audio: Bool = false
+
+    @Flag(name: .long, help: "Capture microphone audio and mix it with system audio into AAC 48 kHz stereo 192 kbps.")
+    var mic: Bool = false
 
     @Option(name: .long, help: "Capture frame rate in frames per second (15–60). Defaults to 60.")
     var fps: Int = 60
@@ -351,7 +364,7 @@ struct RecordStart: AsyncParsableCommand {
 
     private func start() async throws {
         guard let parsedQuality = PixelQuality(cliValue: quality) else {
-            JSONOutput.failure("Invalid --quality. Expected low, high, or 4k.")
+            JSONOutput.failure("Invalid --quality. Expected 4k or 1080p.")
         }
         guard padding >= 0 else {
             JSONOutput.failure("Invalid --padding. Expected a non-negative integer in points.")
@@ -401,6 +414,7 @@ struct RecordStart: AsyncParsableCommand {
         var args: [String] = ["_record-daemon", "--output", outputURL.path, "--quality", parsedQuality.rawValue, "--fps", "\(fps)"]
         if noCursor { args.append("--no-cursor") }
         if audio { args.append("--audio") }
+        if mic { args.append("--mic") }
         if let wid = targetWindowID {
             args += ["--window-id", "\(wid)"]
         } else {
@@ -525,14 +539,17 @@ struct RecordDaemon: AsyncParsableCommand {
     @Option(name: .long, help: "Visible window_id to record pixel-exactly (window-only filter).")
     var windowId: Int?
 
-    @Option(name: .long, help: "Quality: low, high, or 4k.")
-    var quality: String = "high"
+    @Option(name: .long, help: "Quality: 4k (default) or 1080p.")
+    var quality: String = "4k"
 
     @Flag(name: .customLong("no-cursor"), help: "Hide the cursor.")
     var noCursor: Bool = false
 
     @Flag(name: .long, help: "Capture system audio.")
     var audio: Bool = false
+
+    @Flag(name: .long, help: "Capture microphone audio mixed with system audio.")
+    var mic: Bool = false
 
     @Option(name: .long, help: "Capture frame rate.")
     var fps: Int = 60
@@ -543,7 +560,7 @@ struct RecordDaemon: AsyncParsableCommand {
 
         let session: ScreenCaptureSession
         do {
-            session = try ScreenCaptureSession(outputURL: outputURL, quality: parsedQuality, fps: fps, audioEnabled: audio)
+            session = try ScreenCaptureSession(outputURL: outputURL, quality: parsedQuality, fps: fps, audioEnabled: audio, micEnabled: mic)
         } catch {
             processExit(1)
         }
@@ -556,6 +573,7 @@ struct RecordDaemon: AsyncParsableCommand {
                 quality: parsedQuality,
                 noCursor: noCursor,
                 audio: audio,
+                mic: mic,
                 fps: fps
             )
             try await session.start(filter: filter, configuration: config)

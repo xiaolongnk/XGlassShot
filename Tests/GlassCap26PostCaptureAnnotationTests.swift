@@ -118,6 +118,77 @@ final class GlassCap26PostCaptureAnnotationTests: XCTestCase {
         }
     }
 
+    func testPreferencesRoundTripAndFallbackDefaults() {
+        let suiteName = "xglassshot.annotation.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Unset defaults fall back safely
+        let initial = PostCaptureAnnotationPreferences.restoredState(from: defaults)
+        XCTAssertEqual(initial.selectedTool, .arrow)
+        XCTAssertEqual(initial.selectedColor, .red)
+        XCTAssertEqual(initial.strokeWidth, AnnotationStrokeWidth.medium.rawValue, accuracy: 0.001)
+
+        // Persist valid selections and restore them
+        PostCaptureAnnotationPreferences.save(tool: .ellipse, to: defaults)
+        PostCaptureAnnotationPreferences.save(color: .blue, to: defaults)
+        PostCaptureAnnotationPreferences.save(strokeWidth: AnnotationStrokeWidth.thick.rawValue, to: defaults)
+
+        let restored = PostCaptureAnnotationPreferences.restoredState(from: defaults)
+        XCTAssertEqual(restored.selectedTool, .ellipse)
+        XCTAssertEqual(restored.selectedColor, .blue)
+        XCTAssertEqual(restored.strokeWidth, AnnotationStrokeWidth.thick.rawValue, accuracy: 0.001)
+
+        // Invalid persisted values fall back safely
+        defaults.set("mosaic", forKey: PostCaptureAnnotationPreferences.lastToolKey)
+        defaults.set("not-a-color", forKey: PostCaptureAnnotationPreferences.lastColorKey)
+        defaults.set(999.0, forKey: PostCaptureAnnotationPreferences.lastStrokeWidthKey)
+
+        let fallback = PostCaptureAnnotationPreferences.restoredState(from: defaults)
+        XCTAssertEqual(fallback.selectedTool, .arrow)
+        XCTAssertEqual(fallback.selectedColor, .red)
+        XCTAssertEqual(fallback.strokeWidth, AnnotationStrokeWidth.medium.rawValue, accuracy: 0.001)
+    }
+
+    func testAnnotationFocusSidebarStateMachine() {
+        // Case 1: Both open -> collapse both -> restore both
+        var focus = AnnotationFocusSidebarState()
+        var historyOpen = true
+        var clipboardOpen = true
+
+        focus.enter(historyOpen: &historyOpen, clipboardOpen: &clipboardOpen)
+        XCTAssertFalse(historyOpen)
+        XCTAssertFalse(clipboardOpen)
+        XCTAssertTrue(focus.hasSnapshot)
+
+        focus.exit(historyOpen: &historyOpen, clipboardOpen: &clipboardOpen)
+        XCTAssertTrue(historyOpen)
+        XCTAssertTrue(clipboardOpen)
+        XCTAssertFalse(focus.hasSnapshot)
+
+        // Case 2: Left open, right closed -> collapse left -> restore left open & right closed
+        historyOpen = true
+        clipboardOpen = false
+        focus.enter(historyOpen: &historyOpen, clipboardOpen: &clipboardOpen)
+        XCTAssertFalse(historyOpen)
+        XCTAssertFalse(clipboardOpen)
+
+        focus.exit(historyOpen: &historyOpen, clipboardOpen: &clipboardOpen)
+        XCTAssertTrue(historyOpen)
+        XCTAssertFalse(clipboardOpen)
+
+        // Case 3: Both closed -> keep both closed
+        historyOpen = false
+        clipboardOpen = false
+        focus.enter(historyOpen: &historyOpen, clipboardOpen: &clipboardOpen)
+        XCTAssertFalse(historyOpen)
+        XCTAssertFalse(clipboardOpen)
+
+        focus.exit(historyOpen: &historyOpen, clipboardOpen: &clipboardOpen)
+        XCTAssertFalse(historyOpen)
+        XCTAssertFalse(clipboardOpen)
+    }
+
     // MARK: - Helpers
 
     private func makeBaseImage(width: Int, height: Int) throws -> CGImage {

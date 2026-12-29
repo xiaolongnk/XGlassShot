@@ -76,8 +76,15 @@ struct ContentView: View {
                 settingsPresented: settings.isPresented,
                 preferencesPresented: false
             )
-            if ProcessInfo.processInfo.environment["GLASSCAP_AUDIT_RAILS"] == "1" {
-                forceAuditRails = true
+            let env = ProcessInfo.processInfo.environment
+            if env["GLASSCAP_AUDIT_RAILS"] == "1" {
+                if env["GLASSCAP_AUDIT_ANNOTATE"] == "1" {
+                    // Keep rails mutable so Annotation Focus Mode genuinely collapses them in audit captures.
+                    storedShowSidebar = true
+                    storedShowTextRail = true
+                } else {
+                    forceAuditRails = true
+                }
             }
             if let tab = ProcessInfo.processInfo.environment["GLASSCAP_AUDIT_SETTINGS"] {
                 let requested = SettingsPresentation.Tab(rawValue: tab) ?? .general
@@ -85,7 +92,6 @@ struct ContentView: View {
                     SettingsPresentation.shared.show(requested)
                 }
             }
-            let env = ProcessInfo.processInfo.environment
             if env["GLASSCAP_AUDIT_RAILS"] != "1" && env["GLASSCAP_AUDIT_ANNOTATE"] != "1" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     onboarding.presentIfNeeded()

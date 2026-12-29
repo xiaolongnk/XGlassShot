@@ -300,6 +300,73 @@ nonisolated struct AnnotationEditorState: Equatable, Sendable {
     }
 }
 
+// MARK: - Post-capture annotation preferences & focus mode
+
+nonisolated enum PostCaptureAnnotationPreferences {
+    static let lastToolKey = "xglassshot.annotation.lastTool"
+    static let lastColorKey = "xglassshot.annotation.lastColor"
+    static let lastStrokeWidthKey = "xglassshot.annotation.lastStrokeWidth"
+
+    static func restoredState(from defaults: UserDefaults = .standard) -> PostCaptureAnnotationState {
+        var state = PostCaptureAnnotationState()
+        if let rawTool = defaults.string(forKey: lastToolKey),
+           let tool = AnnotationTool(rawValue: rawTool),
+           PostCaptureAnnotationState.supportedTools.contains(tool) {
+            state.selectedTool = tool
+        }
+        if let rawColor = defaults.string(forKey: lastColorKey),
+           let color = AnnotationColor(rawValue: rawColor) {
+            state.selectedColor = color
+        }
+        if defaults.object(forKey: lastStrokeWidthKey) != nil {
+            let rawWidth = defaults.double(forKey: lastStrokeWidthKey)
+            if let width = AnnotationStrokeWidth.allCases.first(where: { abs(Double($0.rawValue) - rawWidth) < 0.01 }) {
+                state.strokeWidth = width.rawValue
+            }
+        }
+        return state
+    }
+
+    static func save(tool: AnnotationTool, to defaults: UserDefaults = .standard) {
+        guard PostCaptureAnnotationState.supportedTools.contains(tool) else { return }
+        defaults.set(tool.rawValue, forKey: lastToolKey)
+    }
+
+    static func save(color: AnnotationColor, to defaults: UserDefaults = .standard) {
+        defaults.set(color.rawValue, forKey: lastColorKey)
+    }
+
+    static func save(strokeWidth: CGFloat, to defaults: UserDefaults = .standard) {
+        guard AnnotationStrokeWidth.allCases.contains(where: { abs($0.rawValue - strokeWidth) < 0.01 }) else { return }
+        defaults.set(Double(strokeWidth), forKey: lastStrokeWidthKey)
+    }
+}
+
+/// Snapshots left/right sidebar visibility on entering annotation mode, collapses both
+/// for a full-width canvas, and restores the exact pre-annotation state on exit.
+nonisolated struct AnnotationFocusSidebarState: Equatable, Sendable {
+    private(set) var savedHistoryOpen: Bool?
+    private(set) var savedClipboardOpen: Bool?
+
+    var hasSnapshot: Bool { savedHistoryOpen != nil || savedClipboardOpen != nil }
+
+    mutating func enter(historyOpen: inout Bool, clipboardOpen: inout Bool) {
+        if !hasSnapshot {
+            savedHistoryOpen = historyOpen
+            savedClipboardOpen = clipboardOpen
+        }
+        historyOpen = false
+        clipboardOpen = false
+    }
+
+    mutating func exit(historyOpen: inout Bool, clipboardOpen: inout Bool) {
+        if let savedHistoryOpen { historyOpen = savedHistoryOpen }
+        if let savedClipboardOpen { clipboardOpen = savedClipboardOpen }
+        savedHistoryOpen = nil
+        savedClipboardOpen = nil
+    }
+}
+
 // MARK: - Floating toolbar placement
 
 nonisolated enum AnnotationToolbarLayout {

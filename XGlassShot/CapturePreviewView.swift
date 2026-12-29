@@ -34,7 +34,8 @@ struct CapturePreviewView: View {
     @State private var isTrashing = false
 
     // Post-capture collapsible annotation state
-    @State private var postAnnotation = PostCaptureAnnotationState()
+    @State private var postAnnotation = PostCaptureAnnotationPreferences.restoredState()
+    @State private var focusSidebars = AnnotationFocusSidebarState()
     @State private var activeDragStart: CGPoint?
     @State private var activeDragCurrent: CGPoint?
     @State private var activeFreehand: [CGPoint] = []
@@ -131,8 +132,22 @@ struct CapturePreviewView: View {
         .onChange(of: postAnnotation.isOpen) { _, open in
             if open {
                 installAnnotationKeyMonitor()
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                    var historyOpen = showSidebar
+                    var clipboardOpen = showTextRail
+                    focusSidebars.enter(historyOpen: &historyOpen, clipboardOpen: &clipboardOpen)
+                    showSidebar = historyOpen
+                    showTextRail = clipboardOpen
+                }
             } else {
                 removeAnnotationKeyMonitor()
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                    var historyOpen = showSidebar
+                    var clipboardOpen = showTextRail
+                    focusSidebars.exit(historyOpen: &historyOpen, clipboardOpen: &clipboardOpen)
+                    showSidebar = historyOpen
+                    showTextRail = clipboardOpen
+                }
             }
         }
         .onAppear {
@@ -343,6 +358,7 @@ struct CapturePreviewView: View {
                     let selected = postAnnotation.selectedTool == tool
                     Button {
                         postAnnotation.select(tool: tool)
+                        PostCaptureAnnotationPreferences.save(tool: tool)
                     } label: {
                         Image(systemName: tool.symbolName)
                             .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
@@ -368,6 +384,7 @@ struct CapturePreviewView: View {
                     let isSelected = postAnnotation.selectedColor == color
                     Button {
                         postAnnotation.select(color: color)
+                        PostCaptureAnnotationPreferences.save(color: color)
                     } label: {
                         ZStack {
                             Circle()
@@ -404,6 +421,7 @@ struct CapturePreviewView: View {
                     let dotSize: CGFloat = width == .thin ? 4.5 : (width == .medium ? 7 : 9.5)
                     Button {
                         postAnnotation.setStrokeWidth(width.rawValue)
+                        PostCaptureAnnotationPreferences.save(strokeWidth: width.rawValue)
                     } label: {
                         Circle()
                             .fill(selected ? palette.accent : palette.textSecondary.opacity(0.65))

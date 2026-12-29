@@ -9,10 +9,17 @@ For SwiftUI or visual changes, start with [this app's Apple UI notes](docs/apple
 ```bash
 xglassshot capabilities
 xglassshot screens
+xglassshot windows
 xglassshot screenshot --screen 1 --region 100,120,640,400 --quality high --directory "$PWD/captures" --prefix "agent-review"
+xglassshot screenshot --app HappyDiary --backdrop aurora --padding 96 --quality 4k --output "$PWD/captures/hero.png"
+xglassshot beautify input.png --backdrop peach --padding 96 --quality high --output styled.png
+xglassshot ocr styled.png
 ```
 
 - `capabilities` describes the versioned automation contract without prompting for capture permission.
+- `windows` lists on-screen normal app windows (`window_id, app, title, x, y, width, height, pid`). `--app` performs case-insensitive owner-name matching; `--window-id` selects an exact window. `--padding <pt>` expands capture/composite margins.
+- Curated backdrops: `peach`, `aurora`, `ocean`, `midnight`, `slate`, or a local wallpaper image path. `--quality` supports `low`, `high`, and `4k` (3840px long edge).
+- `ocr` runs Apple Vision accurate recognition with `zh-Hans` and `en-US`.
 - Relist screens before selecting an index. Regions are points with a top-left origin local to that screen; no fallback to a different monitor or full-screen capture occurs for invalid inputs.
 - Use `--output` for an exact filename, or `--directory` and `--prefix` for automatic unique filenames. These forms cannot be combined. Automatic destination directories are created as needed. Screenshots refuse to overwrite existing files.
 - GUI directory bookmarks and preferences belong to the sandboxed app. CLI callers should pass explicit destinations and prefixes; the CLI does not silently read or change GUI settings.

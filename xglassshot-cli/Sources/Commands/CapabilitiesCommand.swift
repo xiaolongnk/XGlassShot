@@ -3,32 +3,71 @@ import Foundation
 
 struct CapabilitiesCommand: ParsableCommand {
     static let configuration = CommandConfiguration(commandName: "capabilities", abstract: "Describe the JSON automation interface without requesting capture permission.")
+
     func run() {
-        JSONOutput.success(CapabilityResponse(
+        JSONOutput.success(Self.makeResponse())
+    }
+
+    static func makeResponse() -> CapabilityResponse {
+        CapabilityResponse(
             schema_version: 1,
             commands: [
                 CapabilityCommand(name: "screens", options: [], result: ["screens: index, name, width, height, primary"]),
-                CapabilityCommand(name: "screenshot", options: ["--screen", "--region", "--quality", "--output", "--directory", "--prefix"], result: ["path", "width", "height"]),
-                CapabilityCommand(name: "record start", options: ["--screen", "--region", "--quality", "--output", "--directory", "--prefix"], result: ["status", "output"]),
-                CapabilityCommand(name: "record stop", options: [], result: ["path", "duration_s"])
+                CapabilityCommand(name: "windows", options: [], result: ["windows: window_id, app, title, x, y, width, height, pid"]),
+                CapabilityCommand(
+                    name: "screenshot",
+                    options: ["--screen", "--region", "--app", "--window-id", "--padding", "--backdrop", "--quality", "--output", "--directory", "--prefix"],
+                    result: ["path", "width", "height"]
+                ),
+                CapabilityCommand(
+                    name: "record start",
+                    options: ["--screen", "--region", "--app", "--window-id", "--padding", "--quality", "--output", "--directory", "--prefix"],
+                    result: ["status", "output"]
+                ),
+                CapabilityCommand(name: "record stop", options: [], result: ["path", "duration_s"]),
+                CapabilityCommand(
+                    name: "beautify",
+                    options: ["--backdrop", "--padding", "--quality", "--output"],
+                    result: ["path", "width", "height", "quality", "backdrop", "padding"]
+                ),
+                CapabilityCommand(name: "ocr", options: [], result: ["path", "text", "lines"])
             ],
             notes: [
                 "List screens before selecting an index; regions use display-local top-left points.",
-                "Quality is low (1x) or high (2x).",
+                "Quality is low (1x compact), high (2x native Retina) or 4k (3840px long edge / 4K canvas).",
+                "`windows` lists on-screen normal app windows (layer 0, non-empty bounds) as JSON.",
+                "Use --app <name> (case-insensitive substring on owner name, largest/frontmost match) or --window-id <id> for pixel-exact window capture and recording.",
+                "Use --padding <pt> on screenshot/record start/beautify to expand the capture/composite margin so no window edge or shadow is clipped.",
+                "Backdrop presets: peach, aurora, ocean, midnight, slate; or pass a local wallpaper image path to --backdrop.",
+                "Screenshot/beautify with --backdrop composites the window centered with a soft studio shadow, rounded frame and breathing padding.",
+                "`ocr <image>` uses Apple Vision accurate recognition with zh-Hans and en-US language correction, returning path, text and lines.",
                 "Use --output for an exact path, or --directory and --prefix for unique automatic names.",
                 "Directories are created as needed; automatic prefixes omit /, :, NUL and newlines and are limited to 60 characters.",
                 "Capture runtime failures return JSON {error: string} and exit 1. Parser syntax errors use stderr.",
                 "Screenshots never overwrite existing files. GUI directory grants and preferences are separate; provide explicit CLI destinations.",
                 "Screen capture requires terminal permission in macOS; capabilities and help do not."
-            ]))
+            ]
+        )
+    }
+
+    static func jsonString() -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(makeResponse()),
+              let text = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return text
     }
 }
-private struct CapabilityResponse: Encodable {
+
+struct CapabilityResponse: Encodable {
     let schema_version: Int
     let commands: [CapabilityCommand]
     let notes: [String]
 }
-private struct CapabilityCommand: Encodable {
+
+struct CapabilityCommand: Encodable {
     let name: String
     let options: [String]
     let result: [String]

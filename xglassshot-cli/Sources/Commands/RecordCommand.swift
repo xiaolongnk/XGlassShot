@@ -59,7 +59,16 @@ struct RecordStart: AsyncParsableCommand {
     @Option(name: .long, help: "Capture region as x,y,w,h in integer points (top-left origin). Defaults to full screen.")
     var region: String?
 
-    @Option(name: .long, help: "Recording quality: low or high. Defaults to high.")
+    @Option(name: .long, help: "Record a visible normal app window matched by case-insensitive owner name substring.")
+    var app: String?
+
+    @Option(name: .long, help: "Record an exact visible window by its window_id (see `xglassshot windows`).")
+    var windowId: Int?
+
+    @Option(name: .long, help: "Breathing padding in points around a window capture region so no edge is clipped. Defaults to 0.")
+    var padding: Int = 0
+
+    @Option(name: .long, help: "Recording quality: low, high, or 4k. Defaults to high.")
     var quality: String = "high"
 
     @Option(name: .long, help: "Output file path. Defaults to ~/Movies/XGlassShot/xglassshot-<timestamp>.mov.")
@@ -77,7 +86,15 @@ struct RecordStart: AsyncParsableCommand {
     }
 
     private func start() async throws {
-        guard ["low", "high"].contains(quality) else { JSONOutput.failure("Invalid --quality. Expected low or high.") }
+        guard let parsedQuality = PixelQuality(cliValue: quality) else {
+            JSONOutput.failure("Invalid --quality. Expected low, high, or 4k.")
+        }
+        guard padding >= 0 else {
+            JSONOutput.failure("Invalid --padding. Expected a non-negative integer in points.")
+        }
+        if app != nil && windowId != nil {
+            JSONOutput.failure("Use either --app or --window-id, not both.")
+        }
         if output != nil && (directory != nil || prefix != nil) { throw CaptureDestination.DestinationError.conflictingOptions }
         PermissionCheck.requireScreenRecording()
 
@@ -85,9 +102,28 @@ struct RecordStart: AsyncParsableCommand {
             JSONOutput.failure("A recording is already in progress (PID \(existing.daemon_pid)). Run `xglassshot record stop` first.")
         }
 
-        let screens = NSScreen.screens
-        guard screen >= 0, screen < screens.count else { JSONOutput.failure("Screen index is out of range. Use `xglassshot screens` to list displays.") }
-        _ = try CaptureRegion.parse(region, size: screens[screen].frame.size)
+        var targetScreen = screen
+        var effectiveRegion = region
+        var targetWindowID: Int?
+
+        if app != nil || windowId != nil {
+            if region != nil { JSONOutput.failure("Do not combine --app/--window-id with --region.") }
+            let window = try WindowService.resolve(app: app, windowID: windowId)
+            if padding == 0 {
+                targetWindowID = window.window_id
+            } else {
+                let placement = placementForWindow(window, padding: CGFloat(padding))
+                targetScreen = placement.screenIndex
+                effectiveRegion = "\(Int(placement.region.minX)),\(Int(placement.region.minY)),\(Int(placement.region.width)),\(Int(placement.region.height))"
+            }
+        } else {
+            if padding > 0 { JSONOutput.failure("--padding requires --app or --window-id.") }
+            let screens = NSScreen.screens
+            guard targetScreen >= 0, targetScreen < screens.count else {
+                JSONOutput.failure("Screen index is out of range. Use `xglassshot screens` to list displays.")
+            }
+            _ = try CaptureRegion.parse(region, size: screens[targetScreen].frame.size)
+        }
 
         // Resolve output path
         let outputURL = try CaptureDestination.resolve(output: output, directory: directory, prefix: prefix, recording: true)
@@ -95,9 +131,13 @@ struct RecordStart: AsyncParsableCommand {
 
         // Build daemon arguments
         let execPath = CommandLine.arguments[0]
-        var args: [String] = ["_record-daemon", "--output", outputURL.path,
-                              "--screen", "\(screen)", "--quality", quality]
-        if let r = region { args += ["--region", r] }
+        var args: [String] = ["_record-daemon", "--output", outputURL.path, "--quality", parsedQuality.rawValue]
+        if let wid = targetWindowID {
+            args += ["--window-id", "\(wid)"]
+        } else {
+            args += ["--screen", "\(targetScreen)"]
+            if let r = effectiveRegion { args += ["--region", r] }
+        }
 
         // Spawn daemon detached
         let process = Process()
@@ -132,6 +172,41 @@ struct RecordStart: AsyncParsableCommand {
         JSONOutput.success(RecordStartResponse(status: "recording", output: outputURL.path))
     }
 
+    /// Finds the display hosting the window and returns its display-local padded region.
+    private func placementForWindow(_ window: WindowRecord, padding: CGFloat) -> (screenIndex: Int, region: CGRect) {
+        let screens = NSScreen.screens
+        guard let primaryHeight = screens.first?.frame.height else {
+            JSONOutput.failure("No screens found.")
+        }
+        let windowRect = window.bounds
+        var bestIndex = 0
+        var bestGlobal = CGRect.zero
+        var bestArea: CGFloat = -1
+        for (index, screen) in screens.enumerated() {
+            let frame = screen.frame
+            let global = CGRect(x: frame.minX, y: primaryHeight - frame.maxY,
+                                width: frame.width, height: frame.height)
+            let overlap = global.intersection(windowRect)
+            let area = overlap.isNull ? 0 : overlap.width * overlap.height
+            if area > bestArea {
+                bestArea = area
+                bestIndex = index
+                bestGlobal = global
+            }
+        }
+        let local = CaptureGeometry.localRegion(window: windowRect, screenGlobal: bestGlobal, padding: padding)
+        guard !local.isNull, local.width >= 1, local.height >= 1 else {
+            JSONOutput.failure("The padded window region is outside every display.")
+        }
+        let x = max(0, Int(local.minX.rounded(.down)))
+        let y = max(0, Int(local.minY.rounded(.down)))
+        let right = min(Int(bestGlobal.width), Int(local.maxX.rounded(.up)))
+        let bottom = min(Int(bestGlobal.height), Int(local.maxY.rounded(.up)))
+        guard right > x, bottom > y else {
+            JSONOutput.failure("The padded window region is empty.")
+        }
+        return (bestIndex, CGRect(x: x, y: y, width: right - x, height: bottom - y))
+    }
 }
 
 // MARK: - record stop
@@ -214,42 +289,57 @@ struct RecordDaemon: AsyncParsableCommand {
     @Option(name: .long, help: "Capture region as x,y,w,h.")
     var region: String?
 
-    @Option(name: .long, help: "Quality: low or high.")
+    @Option(name: .long, help: "Visible window_id to record pixel-exactly (window-only filter).")
+    var windowId: Int?
+
+    @Option(name: .long, help: "Quality: low, high, or 4k.")
     var quality: String = "high"
 
     func run() async throws {
-        let nsScreens = NSScreen.screens
-        guard screen >= 0 && screen < nsScreens.count else {
-            processExit(1)
-        }
-        let nsScreen = nsScreens[screen]
-
-        let captureRegion: CGRect
-        if let r = region {
-            captureRegion = parseRegion(r, screen: nsScreen)
-        } else {
-            captureRegion = CGRect(origin: .zero, size: nsScreen.frame.size)
-        }
-
-        let scaleFactor: CGFloat = (quality == "low") ? 1.0 : 2.0
+        guard let parsedQuality = PixelQuality(cliValue: quality) else { processExit(1) }
         let outputURL = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
-
-        // Find SCDisplay
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let targetDisplay = findDisplay(for: nsScreen, in: content.displays) else { processExit(1) }
 
-        let displayRegion = convertToDisplayCoordinates(captureRegion, screen: nsScreen, display: targetDisplay)
-        let captureWidth  = Int(ceil(captureRegion.width  * scaleFactor))
-        let captureHeight = Int(ceil(captureRegion.height * scaleFactor))
-
-        // Set up SCStream + AVAssetWriter
-        let filter = SCContentFilter(display: targetDisplay, excludingWindows: [])
+        let filter: SCContentFilter
         let config = SCStreamConfiguration()
-        config.sourceRect            = displayRegion
-        config.width                 = captureWidth
-        config.height                = captureHeight
+
+        if let windowId {
+            guard let targetWindow = content.windows.first(where: { $0.windowID == CGWindowID(windowId) }) else {
+                processExit(1)
+            }
+            let frame = targetWindow.frame
+            // Window filtering renders at the native backing resolution (up to 2x);
+            // larger requests are padded black by ScreenCaptureKit.
+            let scaleFactor = min(2.0, captureScale(for: parsedQuality, logicalSize: frame.size))
+            filter = SCContentFilter(desktopIndependentWindow: targetWindow)
+            config.width = max(1, Int((frame.width * scaleFactor).rounded()))
+            config.height = max(1, Int((frame.height * scaleFactor).rounded()))
+            config.showsCursor = false
+        } else {
+            let nsScreens = NSScreen.screens
+            guard screen >= 0 && screen < nsScreens.count else {
+                processExit(1)
+            }
+            let nsScreen = nsScreens[screen]
+
+            let captureRegion: CGRect
+            if let r = region {
+                captureRegion = parseRegion(r, screen: nsScreen)
+            } else {
+                captureRegion = CGRect(origin: .zero, size: nsScreen.frame.size)
+            }
+
+            let scaleFactor = captureScale(for: parsedQuality, logicalSize: captureRegion.size)
+            guard let targetDisplay = findDisplay(for: nsScreen, in: content.displays) else { processExit(1) }
+            let displayRegion = convertToDisplayCoordinates(captureRegion, screen: nsScreen, display: targetDisplay)
+            filter = SCContentFilter(display: targetDisplay, excludingWindows: [])
+            config.sourceRect = displayRegion
+            config.width = max(1, Int(ceil(captureRegion.width * scaleFactor)))
+            config.height = max(1, Int(ceil(captureRegion.height * scaleFactor)))
+            config.showsCursor = true
+        }
+
         config.pixelFormat           = kCVPixelFormatType_32BGRA
-        config.showsCursor           = true
         config.capturesAudio         = false
         config.minimumFrameInterval  = CMTime(value: 1, timescale: 60)
         config.queueDepth            = 5
@@ -280,6 +370,17 @@ struct RecordDaemon: AsyncParsableCommand {
     }
 
     // MARK: Helpers
+
+    private func captureScale(for quality: PixelQuality, logicalSize: CGSize) -> CGFloat {
+        switch quality {
+        case .low: return 1.0
+        case .high: return 2.0
+        case .ultra4k:
+            let longEdge = max(logicalSize.width, logicalSize.height)
+            guard longEdge > 0 else { return 2.0 }
+            return BeautifyLayout.target4KLongEdge / longEdge
+        }
+    }
 
     private func parseRegion(_ str: String, screen: NSScreen) -> CGRect {
         let parts = str.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -403,7 +504,7 @@ final class DaemonRecordingSession: NSObject, SCStreamOutput, SCStreamDelegate, 
         let dims   = CMVideoFormatDescriptionGetDimensions(fmt)
         let width  = (Int(dims.width)  + 1) & ~1
         let height = (Int(dims.height) + 1) & ~1
-        let isHigh = (quality == "high")
+        let isHigh = (quality != "low")
         let bitrate = width * height * (isHigh ? 8 : 4)
 
         let videoSettings: [String: Any] = [

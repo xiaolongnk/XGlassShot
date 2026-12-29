@@ -6,13 +6,16 @@ struct XGlassShotCLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "xglassshot",
         abstract: "XGlassShot CLI — screenshot and screen recording for AI agents.",
-        version: "1.1.1",
+        version: "2.0.0",
         subcommands: [
             CapabilitiesCommand.self,
             ScreensCommand.self,
+            WindowsCommand.self,
             ScreenshotCommand.self,
             RecordCommand.self,
-            RecordDaemon.self,  // hidden; invoked by `record start` internally
+            BeautifyCommand.self,
+            OCRCommand.self,
+            RecordDaemon.self  // hidden; invoked by `record start` internally
         ]
     )
 }

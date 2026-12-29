@@ -192,7 +192,7 @@ struct SettingsDock: View {
                 .controlSize(.small)
             }
             Divider()
-            SettingsRow("XGlassShot") {
+            SettingsRow("LumiCat") {
                 Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") + ")")
                     .foregroundStyle(.secondary)
                     .help(Bundle.main.infoDictionary?["GlassCapSourceRevision"] as? String ?? "")

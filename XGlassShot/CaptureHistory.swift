@@ -20,13 +20,21 @@ nonisolated struct CaptureHistory: Codable, Equatable, Sendable {
         ["png", "jpg", "jpeg", "gif"].contains(url.pathExtension.lowercased())
     }
 
+    static func isVideo(_ url: URL) -> Bool {
+        ["mov", "mp4", "m4v"].contains(url.pathExtension.lowercased())
+    }
+
+    static func isSupportedMedia(_ url: URL) -> Bool {
+        isImage(url) || isVideo(url)
+    }
+
     static func isGIF(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == "gif"
     }
 
     mutating func merge(_ incoming: [CaptureHistoryEntry]) {
         var unique: [URL: CaptureHistoryEntry] = [:]
-        for var entry in entries + incoming where Self.isImage(entry.url) {
+        for var entry in entries + incoming where Self.isSupportedMedia(entry.url) {
             entry.url = Self.normalizedURL(entry.url)
             if let previous = unique[entry.url] {
                 entry.id = previous.id
@@ -39,6 +47,10 @@ nonisolated struct CaptureHistory: Codable, Equatable, Sendable {
             if $0.capturedAt == $1.capturedAt { return $0.url.path > $1.url.path }
             return $0.capturedAt > $1.capturedAt
         }.prefix(Self.capacity))
+    }
+
+    mutating func record(_ entry: CaptureHistoryEntry) {
+        merge([entry])
     }
 
     mutating func remove(_ url: URL) {
@@ -65,7 +77,7 @@ nonisolated struct CaptureHistory: Codable, Equatable, Sendable {
             includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else { return [] }
         // Accepts legacy `tag_yyyyMMdd-HHmmss-SSS-id.ext` and short
         // `tag_MMdd_HHmmss[-N].ext` names produced by current captures.
-        let pattern = #"(?:^|_)(?:\d{8}-\d{6}-\d{3}-[A-Fa-f0-9]{8}|\d{4}_\d{6}(?:-\d+)?)\.(png|jpe?g|gif)$"#
+        let pattern = #"(?:^|_)(?:\d{8}-\d{6}-\d{3}-[A-Fa-f0-9]{8}|\d{4}_\d{6}(?:-\d+)?)\.(png|jpe?g|gif|mov|mp4|m4v)$"#
         return files.compactMap { url in
             guard url.lastPathComponent.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil,
                   let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { return nil }

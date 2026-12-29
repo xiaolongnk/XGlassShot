@@ -19,6 +19,7 @@ struct TopBarView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var videoMetadataCache: [URL: CaptureThumbnail.VideoMetadata] = [:]
 
     private var displayedURL: URL? { history.previewURL ?? storage.lastCaptureURL }
 
@@ -33,14 +34,43 @@ struct TopBarView: View {
             parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
         }
 
-        if CaptureHistory.isImage(url),
-           let dims = imageDimensions(for: url) {
+        if CaptureHistory.isVideo(url) {
+            if let metadata = videoMetadataCache[url] {
+                if metadata.duration > 0 {
+                    parts.append(Self.durationText(metadata.duration))
+                } else if metadata.naturalSize.width > 0, metadata.naturalSize.height > 0 {
+                    parts.append("\(Int(metadata.naturalSize.width))×\(Int(metadata.naturalSize.height))")
+                }
+            }
+        } else if CaptureHistory.isImage(url),
+                  let dims = imageDimensions(for: url) {
             parts.append("\(Int(dims.width))×\(Int(dims.height))")
         } else {
             parts.append(shortcuts.captureQuality == .high ? "2×" : "1×")
         }
 
         return parts.joined(separator: " · ")
+    }
+
+    private static func durationText(_ seconds: TimeInterval) -> String {
+        let safe = seconds.isFinite ? max(0, seconds) : 0
+        let total = Int(safe.rounded())
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let remainingSeconds = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, remainingSeconds)
+        }
+        return String(format: "%d:%02d", minutes, remainingSeconds)
+    }
+
+    private func loadVideoMetadataIfNeeded() async {
+        guard let url = displayedURL, CaptureHistory.isVideo(url), videoMetadataCache[url] == nil else { return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        let metadata = await CaptureThumbnail.videoMetadata(at: url)
+        if accessed { url.stopAccessingSecurityScopedResource() }
+        guard !Task.isCancelled, let metadata else { return }
+        videoMetadataCache[url] = metadata
     }
 
     private func imageDimensions(for url: URL) -> CGSize? {
@@ -142,6 +172,9 @@ struct TopBarView: View {
             }
         }
         .frame(height: CompactWindowSizing.topBarHeight)
+        .task(id: displayedURL) {
+            await loadVideoMetadataIfNeeded()
+        }
     }
 
     @ViewBuilder

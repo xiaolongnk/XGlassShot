@@ -500,20 +500,9 @@ final class StorageManager: ObservableObject {
         isLoadingThumbnail = true
         lastCaptureThumbnail = nil
         Task {
-            let thumbnail: NSImage?
-            if CaptureHistory.isImage(url) {
-                let image = await Task.detached(priority: .userInitiated) { CaptureThumbnail.image(at: url) }.value
-                thumbnail = image.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
-            } else {
-                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-                generator.appliesPreferredTrackTransform = true
-                generator.maximumSize = CGSize(width: 1200, height: 900)
-                if let result = try? await generator.image(at: .zero) {
-                    thumbnail = NSImage(cgImage: result.image, size: NSSize(width: result.image.width, height: result.image.height))
-                } else { thumbnail = nil }
-            }
+            let image = await CaptureThumbnail.mediaImage(at: url)
             guard lastCaptureURL == url else { return }
-            lastCaptureThumbnail = thumbnail
+            lastCaptureThumbnail = image.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
             isLoadingThumbnail = false
         }
     }

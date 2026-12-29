@@ -34,11 +34,74 @@ final class CaptureHistoryTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let capture = directory.appendingPathComponent("any-prefix_20261024-120000-123-A1B2C3D4.png")
+        let recording = directory.appendingPathComponent("shot_20261024-120000-124-A1B2C3D4.mov")
+        let clip = directory.appendingPathComponent("20261024-120000-125-A1B2C3D4.mp4")
         try Data().write(to: capture)
+        try Data().write(to: recording)
+        try Data().write(to: clip)
         try Data().write(to: directory.appendingPathComponent("personal-photo.png"))
-        try Data().write(to: directory.appendingPathComponent("20261024-120000-123-A1B2C3D4.mov"))
+        try Data().write(to: directory.appendingPathComponent("personal-video.mov"))
         try FileManager.default.createDirectory(at: directory.appendingPathComponent("20261024-120000-123-ABCD1234.png"), withIntermediateDirectories: false)
-        XCTAssertEqual(CaptureHistory.discover(in: directory).map { $0.url.resolvingSymlinksInPath() }, [capture.resolvingSymlinksInPath()])
+        let normalized = Set(CaptureHistory.discover(in: directory).map { $0.url.resolvingSymlinksInPath() })
+        XCTAssertEqual(normalized, Set([capture, recording, clip].map { $0.resolvingSymlinksInPath() }))
+    }
+
+    func testVideoClassificationVersusImages() {
+        XCTAssertTrue(CaptureHistory.isVideo(URL(fileURLWithPath: "/clip.MOV")))
+        XCTAssertTrue(CaptureHistory.isVideo(URL(fileURLWithPath: "/clip.mp4")))
+        XCTAssertTrue(CaptureHistory.isVideo(URL(fileURLWithPath: "/clip.M4V")))
+        XCTAssertFalse(CaptureHistory.isImage(URL(fileURLWithPath: "/clip.mp4")))
+        XCTAssertTrue(CaptureHistory.isImage(URL(fileURLWithPath: "/shot.png")))
+        XCTAssertTrue(CaptureHistory.isImage(URL(fileURLWithPath: "/shot.gif")))
+        XCTAssertFalse(CaptureHistory.isVideo(URL(fileURLWithPath: "/shot.png")))
+        XCTAssertTrue(CaptureHistory.isSupportedMedia(URL(fileURLWithPath: "/clip.mov")))
+        XCTAssertTrue(CaptureHistory.isSupportedMedia(URL(fileURLWithPath: "/shot.png")))
+        XCTAssertFalse(CaptureHistory.isSupportedMedia(URL(fileURLWithPath: "/notes.txt")))
+    }
+
+    func testVideosMergeAndRecordChronologically() {
+        let olderImage = CaptureHistoryEntry(url: URL(fileURLWithPath: "/older.png"), capturedAt: Date(timeIntervalSince1970: 1))
+        let olderVideo = CaptureHistoryEntry(url: URL(fileURLWithPath: "/older.mov"), capturedAt: Date(timeIntervalSince1970: 2))
+        let newerVideo = CaptureHistoryEntry(url: URL(fileURLWithPath: "/newer.mp4"), capturedAt: Date(timeIntervalSince1970: 3))
+        let unsupported = CaptureHistoryEntry(url: URL(fileURLWithPath: "/notes.txt"), capturedAt: Date(timeIntervalSince1970: 4))
+        var history = CaptureHistory()
+        history.merge([olderImage, olderVideo, newerVideo, unsupported])
+        XCTAssertEqual(history.entries.map(\.url), [newerVideo.url, olderVideo.url, olderImage.url])
+        XCTAssertTrue(history.entries.allSatisfy { CaptureHistory.isSupportedMedia($0.url) })
+
+        let recorded = CaptureHistoryEntry(url: URL(fileURLWithPath: "/recorded.MOV"), capturedAt: Date(timeIntervalSince1970: 5))
+        history.record(recorded)
+        XCTAssertEqual(history.entries.first?.url, recorded.url)
+        XCTAssertEqual(history.entries.count, 4)
+    }
+
+    @MainActor
+    func testManagerRecordsVideosImmediatelyPersistsAndCopiesFileURL() throws {
+        let suite = "history-video-test-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let mov = directory.appendingPathComponent("shot_0101_120000.mov")
+        let mp4 = directory.appendingPathComponent("shot_0101_120001.mp4")
+        try Data([1]).write(to: mov)
+        try Data([1]).write(to: mp4)
+
+        let manager = ClipboardRegisterManager(defaults: defaults)
+        manager.addEntry(imageURL: mov)
+        manager.addEntry(imageURL: mp4)
+        let expected = Set([mov, mp4].map(CaptureHistory.normalizedURL))
+        XCTAssertEqual(Set(manager.history.entries.map(\.url)), expected)
+
+        let restored = ClipboardRegisterManager(defaults: defaults)
+        XCTAssertEqual(Set(restored.history.entries.map(\.url)), expected)
+
+        let pasteboard = NSPasteboard(name: .init("history-video-test-" + UUID().uuidString))
+        defer { pasteboard.clearContents() }
+        XCTAssertTrue(restored.copyVideoFile(at: mp4, to: pasteboard))
+        let copied = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]
+        XCTAssertEqual(copied?.map(\.standardizedFileURL), [mp4.standardizedFileURL])
     }
 
     @MainActor

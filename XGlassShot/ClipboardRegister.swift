@@ -70,18 +70,24 @@ final class ClipboardRegisterManager: ObservableObject {
     var entries: [ClipboardEntry] {
         history.entries.prefix(5).compactMap { entry in
             withAccess(to: entry) { url in
-                guard let image = CaptureThumbnail.image(at: url, maxPixelSize: 160) else { return nil }
+                if let image = CaptureThumbnail.image(at: url, maxPixelSize: 160) {
+                    return ClipboardEntry(id: entry.id, capturedAt: entry.capturedAt, imageURL: url,
+                        thumbnail: NSImage(cgImage: image, size: .zero), copiedText: copiedText[entry.id])
+                }
+                guard CaptureHistory.isVideo(url) else { return nil }
+                let symbol = NSImage(systemSymbolName: "video.fill", accessibilityDescription: nil)
+                    ?? NSImage(size: NSSize(width: 32, height: 22))
                 return ClipboardEntry(id: entry.id, capturedAt: entry.capturedAt, imageURL: url,
-                    thumbnail: NSImage(cgImage: image, size: .zero), copiedText: copiedText[entry.id])
+                    thumbnail: symbol, copiedText: copiedText[entry.id])
             }
         }
     }
 
     func prepare(latestURL: URL?, bookmark: Data?) {
         showLatest(url: latestURL)
-        if let latestURL, CaptureHistory.isImage(latestURL), history.position(of: latestURL) == nil {
+        if let latestURL, CaptureHistory.isSupportedMedia(latestURL), history.position(of: latestURL) == nil {
             let date = (try? latestURL.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
-            history.merge([CaptureHistoryEntry(url: latestURL, capturedAt: date, bookmark: bookmark)])
+            history.record(CaptureHistoryEntry(url: latestURL, capturedAt: date, bookmark: bookmark))
             persist()
         }
     }
@@ -103,8 +109,8 @@ final class ClipboardRegisterManager: ObservableObject {
     }
 
     func addEntry(imageURL: URL) {
-        guard CaptureHistory.isImage(imageURL) else { return }
-        history.merge([CaptureHistoryEntry(url: imageURL, capturedAt: Date(), bookmark: bookmark(for: imageURL))])
+        guard CaptureHistory.isSupportedMedia(imageURL) else { return }
+        history.record(CaptureHistoryEntry(url: imageURL, capturedAt: Date(), bookmark: bookmark(for: imageURL)))
         persist()
     }
 
@@ -153,6 +159,9 @@ final class ClipboardRegisterManager: ObservableObject {
     ) -> Bool {
         guard preview(url) else { return false }
         guard copyImmediately else { return false }
+        if CaptureHistory.isVideo(url) {
+            return copyVideoFile(at: url, to: pasteboard)
+        }
         return copyImage(at: url, to: pasteboard)
     }
 
@@ -181,7 +190,7 @@ final class ClipboardRegisterManager: ObservableObject {
         let generation = UUID()
         previewGeneration = generation
         Task {
-            let image = await Task.detached(priority: .userInitiated) { CaptureThumbnail.image(at: url) }.value
+            let image = await CaptureThumbnail.mediaImage(at: url, maxPixelSize: 1200)
             guard previewGeneration == generation else { return }
             previewThumbnail = image.map { NSImage(cgImage: $0, size: .zero) }
             isLoadingPreview = false
@@ -201,11 +210,10 @@ final class ClipboardRegisterManager: ObservableObject {
         thumbnailRequests.insert(key)
         let resolved = resolvedURL(for: entry)
         Task {
-            let image = await Task.detached(priority: .utility) { () -> CGImage? in
-                let accessed = resolved.startAccessingSecurityScopedResource()
-                defer { if accessed { resolved.stopAccessingSecurityScopedResource() } }
-                return CaptureThumbnail.image(at: resolved, maxPixelSize: 140)
-            }.value
+            let accessed = resolved.startAccessingSecurityScopedResource()
+            let maxPixelSize = CaptureHistory.isVideo(resolved) ? 280 : 140
+            let image = await CaptureThumbnail.mediaImage(at: resolved, maxPixelSize: maxPixelSize)
+            if accessed { resolved.stopAccessingSecurityScopedResource() }
             thumbnailRequests.remove(key)
             guard let image else { return }
             historyThumbnails[key] = NSImage(cgImage: image, size: .zero)
@@ -279,10 +287,30 @@ final class ClipboardRegisterManager: ObservableObject {
         }
     }
 
+    /// Copies a video file URL to the pasteboard instead of rasterizing pixels.
+    @discardableResult
+    func copyVideoFile(at url: URL, to pasteboard: NSPasteboard = .general) -> Bool {
+        let position = history.position(of: url)
+        let entry = position.map { history.entries[$0] } ?? CaptureHistoryEntry(url: url, capturedAt: Date())
+        return withAccess(to: entry) { source in
+            writeFileURL(at: source, to: pasteboard)
+        }
+    }
+
     func copyToPasteboard(entry: ClipboardEntry, to pasteboard: NSPasteboard = .general) {
-        guard let record = history.entries.first(where: { $0.id == entry.id }),
-              withAccess(to: record, perform: { writeImage(at: $0, to: pasteboard) }) else { return }
+        guard let record = history.entries.first(where: { $0.id == entry.id }) else { return }
+        let copied = withAccess(to: record) { source -> Bool in
+            if CaptureHistory.isVideo(source) { return writeFileURL(at: source, to: pasteboard) }
+            return writeImage(at: source, to: pasteboard)
+        }
+        guard copied else { return }
         if let text = entry.copiedText, !text.isEmpty { pasteboard.setString(text, forType: .string) }
+    }
+
+    private func writeFileURL(at url: URL, to pasteboard: NSPasteboard) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([url as NSURL])
     }
 
     private func writeImage(at url: URL, to pasteboard: NSPasteboard) -> Bool {

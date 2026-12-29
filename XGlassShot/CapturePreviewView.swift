@@ -1,5 +1,7 @@
 import SwiftUI
 import AppKit
+import AVKit
+import AVFoundation
 
 @available(macOS 12.3, *)
 struct CapturePreviewView: View {
@@ -54,6 +56,10 @@ struct CapturePreviewView: View {
     private var isImage: Bool {
         guard let url = displayedURL else { return false }
         return CaptureHistory.isImage(url)
+    }
+    private var isVideo: Bool {
+        guard let url = displayedURL else { return false }
+        return CaptureHistory.isVideo(url)
     }
     private var isGIF: Bool {
         guard let url = displayedURL else { return false }
@@ -260,7 +266,10 @@ struct CapturePreviewView: View {
         let contentWidth = max(0, size.width - horizontal * 2)
 
         ZStack {
-            if isGIF, let url = displayedURL {
+            if isVideo, let url = displayedURL {
+                videoPreview(url: url, palette: palette)
+                    .accessibilityLabel("Capture preview".localized)
+            } else if isGIF, let url = displayedURL {
                 gifPreview(url: url, palette: palette)
                     .accessibilityLabel("Capture preview".localized)
             } else if let image = previewThumbnail {
@@ -280,6 +289,10 @@ struct CapturePreviewView: View {
         .frame(width: size.width, height: size.height)
         .offset(y: (top - bottom) / 2)
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: postAnnotation.isOpen)
+    }
+
+    private func videoPreview(url: URL, palette: StudioPalette) -> some View {
+        VideoPreviewCard(url: url, palette: palette)
     }
 
     private func gifPreview(url: URL, palette: StudioPalette) -> some View {
@@ -806,28 +819,33 @@ struct CapturePreviewView: View {
 
     private func floatingActionPill(palette: StudioPalette, compact: Bool) -> some View {
         let url = displayedURL
-        let isRecordingFile = url != nil && !isImage
-        let copyTitle = isRecordingFile
-            ? "Open recording".localized
-            : (isGIF ? "Copy GIF".localized : "Copy".localized)
-        let copyIcon = isRecordingFile ? "play.fill" : "doc.on.doc"
-        let copyHelp = isRecordingFile
-            ? "Open recording".localized
-            : (isGIF ? "Copy GIF".localized : "Copy image".localized)
+        let isVideoFile = url.map(CaptureHistory.isVideo) ?? false
+        let copyTitle = isGIF ? "Copy GIF".localized : "Copy".localized
+        let copyHelp = isGIF
+            ? "Copy GIF".localized
+            : (isVideoFile ? "Copy".localized : "Copy image".localized)
 
         return HStack(spacing: 2) {
             PillActionButton(
                 title: copyTitle,
-                systemImage: copyIcon,
+                systemImage: "doc.on.doc",
                 palette: palette,
                 help: copyHelp
             ) {
                 guard let url else { return }
-                if isImage { copyImage(at: url) } else { NSWorkspace.shared.open(url) }
+                if isVideoFile {
+                    if historyManager.copyVideoFile(at: url) {
+                        toast.show("Copied".localized + " (⌘C)")
+                    }
+                } else if isImage {
+                    copyImage(at: url)
+                } else {
+                    NSWorkspace.shared.open(url)
+                }
             }
             .disabled(url == nil || (isImage && !isGIF && previewThumbnail == nil))
 
-            if isRecordingFile, let url {
+            if isVideoFile, let url {
                 PillActionButton(
                     title: "Export GIF".localized,
                     systemImage: "square.and.arrow.down",
@@ -863,18 +881,20 @@ struct CapturePreviewView: View {
                 }
             }
 
-            PillActionButton(
-                title: compact ? nil : "OCR".localized,
-                systemImage: "text.viewfinder",
-                isActive: showOCRPopover,
-                palette: palette,
-                help: "OCR".localized
-            ) {
-                runOCR()
-            }
-            .disabled(url == nil || isExtracting)
-            .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) {
-                ocrPopoverContent(palette: palette)
+            if !isVideoFile {
+                PillActionButton(
+                    title: compact ? nil : "OCR".localized,
+                    systemImage: "text.viewfinder",
+                    isActive: showOCRPopover,
+                    palette: palette,
+                    help: "OCR".localized
+                ) {
+                    runOCR()
+                }
+                .disabled(url == nil || isExtracting)
+                .popover(isPresented: $showOCRPopover, arrowEdge: .bottom) {
+                    ocrPopoverContent(palette: palette)
+                }
             }
 
             PillActionButton(
@@ -1230,6 +1250,84 @@ private struct SidebarHistoryCard: View {
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.14), value: isHovered)
         .animation(.easeOut(duration: 0.14), value: isActive)
+    }
+}
+
+private struct VideoPreviewCard: View {
+    let url: URL
+    let palette: StudioPalette
+
+    @State private var aspectRatio: CGFloat = 16.0 / 9.0
+
+    var body: some View {
+        EmbeddedVideoPlayerView(url: url)
+            .aspectRatio(aspectRatio, contentMode: .fit)
+            .background(Color.black)
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 1)
+            )
+            .shadow(color: palette.previewShadow, radius: 24, y: 12)
+            .task(id: url) {
+                let accessed = url.startAccessingSecurityScopedResource()
+                let metadata = await CaptureThumbnail.videoMetadata(at: url)
+                if accessed { url.stopAccessingSecurityScopedResource() }
+                guard !Task.isCancelled, let metadata,
+                      metadata.naturalSize.width > 1, metadata.naturalSize.height > 1 else { return }
+                aspectRatio = metadata.naturalSize.width / metadata.naturalSize.height
+            }
+    }
+}
+
+private struct EmbeddedVideoPlayerView: NSViewRepresentable {
+    let url: URL
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .floating
+        view.videoGravity = .resizeAspect
+        view.allowsPictureInPicturePlayback = false
+        context.coordinator.load(url: url, in: view)
+        return view
+    }
+
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {
+        context.coordinator.load(url: url, in: nsView)
+    }
+
+    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
+        coordinator.teardown(in: nsView)
+    }
+
+    final class Coordinator {
+        private var currentURL: URL?
+        private var player: AVPlayer?
+
+        func load(url: URL, in view: AVPlayerView) {
+            guard currentURL != url else { return }
+            teardown(in: view)
+            currentURL = url
+            let player = AVPlayer(url: url)
+            player.actionAtItemEnd = .pause
+            self.player = player
+            view.player = player
+        }
+
+        func teardown(in view: AVPlayerView) {
+            player?.pause()
+            player?.replaceCurrentItem(with: nil)
+            view.player = nil
+            player = nil
+            currentURL = nil
+        }
+
+        deinit {
+            player?.pause()
+            player?.replaceCurrentItem(with: nil)
+        }
     }
 }
 

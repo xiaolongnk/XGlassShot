@@ -397,6 +397,9 @@ final class VideoBeautifyExporterIntegrationTests: XCTestCase {
         let data = try Data(contentsOf: output)
         XCTAssertTrue(mp4IsFastStart(data), "MP4 should have moov atom before mdat (faststart).")
         XCTAssertNil(output.pathComponents.first { $0.hasPrefix(".lumicat-export-") })
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.contains(".sb-") || $0.hasPrefix(".lumicat-export-") }
+        XCTAssertTrue(leftovers.isEmpty, "Export should not leave staging sidecars: \(leftovers)")
 
         let values = progress.snapshot()
         XCTAssertFalse(values.isEmpty)

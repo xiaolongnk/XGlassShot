@@ -220,6 +220,9 @@ final class CLIV3ExportIntegrationTests: XCTestCase {
         XCTAssertEqual(master.width, 1920)
         XCTAssertEqual(master.height, 1080)
         XCTAssertTrue(FileManager.default.fileExists(atPath: masterURL.path))
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.contains(".sb-") || $0.hasPrefix(".lumicat-export-") }
+        XCTAssertTrue(leftovers.isEmpty, "CLI export should not leave staging sidecars: \(leftovers)")
 
         let socialURL = dir.appendingPathComponent("social.mp4")
         let social = try await VideoBeautifyExporter.export(

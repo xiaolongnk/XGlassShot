@@ -793,6 +793,7 @@ nonisolated enum VideoBeautifyExporter {
         staged: URL,
         progress: (@Sendable (Double) -> Void)?
     ) async throws {
+        defer { cleanupSidecars(for: staged) }
         let width = max(2, Int(plan.outputSize.width.rounded()))
         let height = max(2, Int(plan.outputSize.height.rounded()))
         let writer = try AVAssetWriter(outputURL: staged, fileType: .mp4)
@@ -894,6 +895,20 @@ nonisolated enum VideoBeautifyExporter {
                 }
             }
             session.start()
+        }
+    }
+
+    /// AVAssetWriter's faststart optimization leaves hidden `.sb-*` safe-save
+    /// sidecar files next to the staged output. Remove those staging artifacts
+    /// so only the final movie remains in the user's directory.
+    private static func cleanupSidecars(for staged: URL) {
+        let directory = staged.deletingLastPathComponent()
+        let prefix = staged.lastPathComponent + "."
+        guard let items = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
+            return
+        }
+        for item in items where item.lastPathComponent.hasPrefix(prefix) {
+            try? FileManager.default.removeItem(at: item)
         }
     }
 

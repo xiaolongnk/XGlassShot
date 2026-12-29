@@ -509,6 +509,8 @@ struct SelectionOverlayView: View {
             return .ellipse(rect: annotationRect(start: start, end: end), color: color, lineWidth: lineWidth)
         case .arrow:
             return .arrow(start: start, end: end, color: color, lineWidth: lineWidth)
+        case .line:
+            return .line(start: start, end: end, color: color, lineWidth: lineWidth)
         case .freehand:
             var points = freehandPoints
             if points.last != end { points.append(end) }
@@ -541,6 +543,10 @@ struct SelectionOverlayView: View {
         case .arrow:
             if hypot(end.x - start.x, end.y - start.y) > 4 {
                 overlay.addAnnotation(.arrow(start: start, end: end, color: color, lineWidth: lineWidth))
+            }
+        case .line:
+            if hypot(end.x - start.x, end.y - start.y) > 4 {
+                overlay.addAnnotation(.line(start: start, end: end, color: color, lineWidth: lineWidth))
             }
         case .freehand:
             var points = freehandPoints

@@ -92,6 +92,18 @@ struct AnnotationVectorCanvas: View {
                     head.closeSubpath()
                     context.fill(head, with: .color(color.swiftUIColor))
 
+                case .line(let start, let end, let color, let lineWidth):
+                    let s = CGPoint(x: origin.x + start.x, y: origin.y + start.y)
+                    let e = CGPoint(x: origin.x + end.x, y: origin.y + end.y)
+                    var path = Path()
+                    path.move(to: s)
+                    path.addLine(to: e)
+                    context.stroke(
+                        path,
+                        with: .color(color.swiftUIColor),
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                    )
+
                 case .freehand(let points, let color, let lineWidth):
                     guard let first = points.first else { continue }
                     let translated = points.map { CGPoint(x: origin.x + $0.x, y: origin.y + $0.y) }

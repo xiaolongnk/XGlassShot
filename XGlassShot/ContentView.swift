@@ -85,8 +85,11 @@ struct ContentView: View {
                     SettingsPresentation.shared.show(requested)
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                onboarding.presentIfNeeded()
+            let env = ProcessInfo.processInfo.environment
+            if env["GLASSCAP_AUDIT_RAILS"] != "1" && env["GLASSCAP_AUDIT_ANNOTATE"] != "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    onboarding.presentIfNeeded()
+                }
             }
         }
         .onChange(of: settings.isPresented) { _, presented in

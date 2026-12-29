@@ -9,6 +9,7 @@ nonisolated enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
     case rectangle
     case ellipse
     case arrow
+    case line
     case freehand
     case text
     case mosaic
@@ -20,6 +21,7 @@ nonisolated enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         case .rectangle: return "Rectangle"
         case .ellipse: return "Ellipse"
         case .arrow: return "Arrow"
+        case .line: return "Line"
         case .freehand: return "Freehand Pen"
         case .text: return "Text"
         case .mosaic: return "Mosaic"
@@ -31,6 +33,7 @@ nonisolated enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         case .rectangle: return "rectangle"
         case .ellipse: return "circle"
         case .arrow: return "arrow.up.right"
+        case .line: return "line.diagonal"
         case .freehand: return "pencil.tip"
         case .text: return "textformat"
         case .mosaic: return "square.grid.3x3.fill"
@@ -46,6 +49,7 @@ nonisolated enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         case .freehand: return 4
         case .text: return 5
         case .mosaic: return 6
+        case .line: return 7
         }
     }
 
@@ -59,15 +63,19 @@ nonisolated enum AnnotationColor: String, CaseIterable, Identifiable, Sendable {
     case amber
     case blue
     case green
+    case white
+    case black
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .red: return "Red (#FF3B30)"
-        case .amber: return "Amber (#FFCC00)"
+        case .amber: return "Amber (#FF9500)"
         case .blue: return "Blue (#007AFF)"
         case .green: return "Green (#34C759)"
+        case .white: return "White (#FFFFFF)"
+        case .black: return "Black (#1C1C1E)"
         }
     }
 
@@ -77,15 +85,19 @@ nonisolated enum AnnotationColor: String, CaseIterable, Identifiable, Sendable {
         case .amber: return 1.0
         case .blue: return 0.0
         case .green: return 0.204
+        case .white: return 1.0
+        case .black: return 0.11
         }
     }
 
     var greenComponent: CGFloat {
         switch self {
         case .red: return 0.231
-        case .amber: return 0.8
+        case .amber: return 0.584
         case .blue: return 0.478
         case .green: return 0.78
+        case .white: return 1.0
+        case .black: return 0.11
         }
     }
 
@@ -95,6 +107,8 @@ nonisolated enum AnnotationColor: String, CaseIterable, Identifiable, Sendable {
         case .amber: return 0.0
         case .blue: return 1.0
         case .green: return 0.349
+        case .white: return 1.0
+        case .black: return 0.118
         }
     }
 
@@ -134,9 +148,119 @@ nonisolated enum CaptureAnnotation: Equatable, Sendable {
     case rectangle(rect: CGRect, color: AnnotationColor, lineWidth: CGFloat)
     case ellipse(rect: CGRect, color: AnnotationColor, lineWidth: CGFloat)
     case arrow(start: CGPoint, end: CGPoint, color: AnnotationColor, lineWidth: CGFloat)
+    case line(start: CGPoint, end: CGPoint, color: AnnotationColor, lineWidth: CGFloat)
     case freehand(points: [CGPoint], color: AnnotationColor, lineWidth: CGFloat)
     case text(origin: CGPoint, text: String, color: AnnotationColor, fontSize: CGFloat)
     case mosaic(rect: CGRect, blockSize: CGFloat)
+}
+
+// MARK: - Post-capture collapsible annotation state (normalized [0, 1] image space)
+
+nonisolated struct PostCaptureAnnotationState: Equatable, Sendable {
+    static let supportedTools: [AnnotationTool] = [.arrow, .line, .rectangle, .ellipse, .freehand, .text]
+
+    var isOpen = false
+    var annotations: [CaptureAnnotation] = []
+    var selectedTool: AnnotationTool = .arrow
+    var selectedColor: AnnotationColor = .red
+    var strokeWidth: CGFloat = AnnotationStrokeWidth.medium.rawValue
+
+    var canUndo: Bool { !annotations.isEmpty }
+    var canClear: Bool { !annotations.isEmpty }
+    var hasAnnotations: Bool { !annotations.isEmpty }
+
+    mutating func toggleOpen() {
+        isOpen.toggle()
+    }
+
+    mutating func close() {
+        isOpen = false
+    }
+
+    mutating func select(tool: AnnotationTool) {
+        guard Self.supportedTools.contains(tool) else { return }
+        selectedTool = tool
+    }
+
+    mutating func select(color: AnnotationColor) {
+        selectedColor = color
+    }
+
+    mutating func setStrokeWidth(_ width: CGFloat) {
+        strokeWidth = width
+    }
+
+    mutating func add(_ annotation: CaptureAnnotation) {
+        annotations.append(annotation)
+    }
+
+    @discardableResult
+    mutating func undo() -> CaptureAnnotation? {
+        annotations.popLast()
+    }
+
+    mutating func clear() {
+        annotations.removeAll()
+    }
+
+    /// Maps a point in a rendered SwiftUI view frame into clamped normalized `[0, 1]` image space.
+    static func normalizedPoint(_ point: CGPoint, in imageRect: CGRect) -> CGPoint {
+        guard imageRect.width > 0, imageRect.height > 0 else { return .zero }
+        let x = min(max((point.x - imageRect.minX) / imageRect.width, 0), 1)
+        let y = min(max((point.y - imageRect.minY) / imageRect.height, 0), 1)
+        return CGPoint(x: x, y: y)
+    }
+
+    /// Computes the aspect-fit rectangle of `imageSize` inside `containerSize`.
+    static func fittedImageRect(imageSize: CGSize, in containerSize: CGSize) -> CGRect {
+        guard imageSize.width > 0, imageSize.height > 0,
+              containerSize.width > 0, containerSize.height > 0 else {
+            return CGRect(origin: .zero, size: containerSize)
+        }
+        let scale = min(containerSize.width / imageSize.width, containerSize.height / imageSize.height)
+        let w = imageSize.width * scale
+        let h = imageSize.height * scale
+        return CGRect(
+            x: (containerSize.width - w) / 2,
+            y: (containerSize.height - h) / 2,
+            width: w,
+            height: h
+        )
+    }
+
+    /// Converts normalized `[0, 1]` annotations into pixel/point coordinates for `targetSize`.
+    static func denormalized(
+        _ annotations: [CaptureAnnotation],
+        for targetSize: CGSize,
+        lineWidthScale: CGFloat = 1.0
+    ) -> [CaptureAnnotation] {
+        let w = targetSize.width
+        let h = targetSize.height
+        let lwScale = max(0.5, lineWidthScale)
+        func pt(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * w, y: p.y * h) }
+        func rc(_ r: CGRect) -> CGRect {
+            let s = r.standardized
+            return CGRect(x: s.minX * w, y: s.minY * h, width: s.width * w, height: s.height * h)
+        }
+        return annotations.map { ann in
+            switch ann {
+            case .rectangle(let rect, let color, let lineWidth):
+                return .rectangle(rect: rc(rect), color: color, lineWidth: lineWidth * lwScale)
+            case .ellipse(let rect, let color, let lineWidth):
+                return .ellipse(rect: rc(rect), color: color, lineWidth: lineWidth * lwScale)
+            case .arrow(let start, let end, let color, let lineWidth):
+                return .arrow(start: pt(start), end: pt(end), color: color, lineWidth: lineWidth * lwScale)
+            case .line(let start, let end, let color, let lineWidth):
+                return .line(start: pt(start), end: pt(end), color: color, lineWidth: lineWidth * lwScale)
+            case .freehand(let points, let color, let lineWidth):
+                return .freehand(points: points.map(pt), color: color, lineWidth: lineWidth * lwScale)
+            case .text(let origin, let text, let color, let fontSize):
+                return .text(origin: pt(origin), text: text, color: color, fontSize: fontSize * lwScale)
+            case .mosaic(let rect, let blockSize):
+                return .mosaic(rect: rc(rect), blockSize: blockSize * lwScale)
+            }
+        }
+    }
 }
 
 // MARK: - Editor state (pure, unit-testable)
@@ -323,6 +447,19 @@ nonisolated enum CaptureAnnotationRenderer {
                 context.fillPath()
                 context.restoreGState()
 
+            case .line(let start, let end, let color, let lineWidth):
+                let scaledStart = flipped(start, scale: scale, height: imageHeight)
+                let scaledEnd = flipped(end, scale: scale, height: imageHeight)
+                let scaledWidth = max(1, lineWidth * scale)
+                context.saveGState()
+                context.setStrokeColor(color.cgColor)
+                context.setLineWidth(scaledWidth)
+                context.setLineCap(.round)
+                context.move(to: scaledStart)
+                context.addLine(to: scaledEnd)
+                context.strokePath()
+                context.restoreGState()
+
             case .freehand(let points, let color, let lineWidth):
                 guard let first = points.first else { continue }
                 let scaledWidth = max(1, lineWidth * scale)
@@ -384,6 +521,40 @@ nonisolated enum CaptureAnnotationRenderer {
         }
 
         return context.makeImage() ?? image
+    }
+
+    /// Bakes normalized `[0, 1]` annotations onto `image` at full native pixel resolution.
+    static func renderNormalized(annotations: [CaptureAnnotation], onto image: CGImage) -> CGImage {
+        guard !annotations.isEmpty else { return image }
+        let pixelSize = CGSize(width: image.width, height: image.height)
+        // Reference 800pt width keeps stroke weights visually consistent across 1x/2x/4K screenshots.
+        let widthScale = max(1.0, min(pixelSize.width, pixelSize.height) / 600.0)
+        let scaled = PostCaptureAnnotationState.denormalized(
+            annotations,
+            for: pixelSize,
+            lineWidthScale: widthScale
+        )
+        return render(annotations: scaled, onto: image, scaleFactor: 1.0)
+    }
+
+    /// Atomically writes `image` to `url` matching its file extension (PNG or JPEG).
+    static func writeAnnotatedImage(_ image: CGImage, to url: URL) throws {
+        let rep = NSBitmapImageRep(cgImage: image)
+        let ext = url.pathExtension.lowercased()
+        let data: Data?
+        if ext == "jpg" || ext == "jpeg" {
+            data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.94])
+        } else {
+            data = rep.representation(using: .png, properties: [:])
+        }
+        guard let encoded = data else {
+            throw NSError(domain: "XGlassShotAnnotation", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "Failed to encode annotated image."])
+        }
+        let temp = url.deletingLastPathComponent().appendingPathComponent(".glasscap-ann-\(UUID().uuidString).\(ext.isEmpty ? "png" : ext)")
+        try encoded.write(to: temp, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)
     }
 
     /// Downsamples then nearest-neighbor upscales a region of `image`.

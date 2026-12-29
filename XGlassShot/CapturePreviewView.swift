@@ -33,6 +33,16 @@ struct CapturePreviewView: View {
     @State private var isBeautified = false
     @State private var isTrashing = false
 
+    // Post-capture collapsible annotation state
+    @State private var postAnnotation = PostCaptureAnnotationState()
+    @State private var activeDragStart: CGPoint?
+    @State private var activeDragCurrent: CGPoint?
+    @State private var activeFreehand: [CGPoint] = []
+    @State private var pendingTextOrigin: CGPoint?
+    @State private var pendingTextDraft = ""
+    @FocusState private var isTextInputFocused: Bool
+    @State private var annotationKeyMonitor: Any?
+
     private var displayedURL: URL? { historyManager.previewURL ?? storageManager.lastCaptureURL }
     private var previewThumbnail: NSImage? {
         historyManager.previewURL == nil ? storageManager.lastCaptureThumbnail : historyManager.previewThumbnail
@@ -72,6 +82,14 @@ struct CapturePreviewView: View {
 
                     previewContent(palette: palette, size: size, compact: compact)
 
+                    if postAnnotation.isOpen && isImage && !isGIF && previewThumbnail != nil {
+                        floatingAnnotationToolbar(palette: palette, compact: compact)
+                            .padding(.top, 14)
+                            .frame(width: size.width, height: size.height, alignment: .top)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .zIndex(5)
+                    }
+
                     floatingActionPill(palette: palette, compact: compact)
                         .padding(.bottom, 22)
                         .frame(width: size.width, height: size.height, alignment: .bottom)
@@ -108,8 +126,24 @@ struct CapturePreviewView: View {
         .onChange(of: displayedURL) { _, _ in
             showOCRPopover = false
             extractedText = nil
+            resetPostAnnotationSession()
         }
-        .onAppear { consumePostAction() }
+        .onChange(of: postAnnotation.isOpen) { _, open in
+            if open {
+                installAnnotationKeyMonitor()
+            } else {
+                removeAnnotationKeyMonitor()
+            }
+        }
+        .onAppear {
+            consumePostAction()
+            if ProcessInfo.processInfo.environment["GLASSCAP_AUDIT_ANNOTATE"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+                    seedAuditAnnotationShowcase()
+                }
+            }
+        }
+        .onDisappear { removeAnnotationKeyMonitor() }
     }
 
     // MARK: - Collapsible Left History Sidebar
@@ -205,7 +239,7 @@ struct CapturePreviewView: View {
     @ViewBuilder
     private func previewContent(palette: StudioPalette, size: CGSize, compact: Bool) -> some View {
         let horizontal: CGFloat = compact ? 20 : 44
-        let top: CGFloat = compact ? 20 : 34
+        let top: CGFloat = postAnnotation.isOpen ? 68 : (compact ? 20 : 34)
         let bottom: CGFloat = 88
         let contentHeight = max(0, size.height - top - bottom)
         let contentWidth = max(0, size.width - horizontal * 2)
@@ -217,7 +251,7 @@ struct CapturePreviewView: View {
             } else if let image = previewThumbnail {
                 previewImage(image, palette: palette)
                     .onDrag {
-                        guard let url = displayedURL else { return NSItemProvider() }
+                        guard !postAnnotation.isOpen, let url = displayedURL else { return NSItemProvider() }
                         return NSItemProvider(contentsOf: url) ?? NSItemProvider()
                     }
                     .accessibilityLabel("Capture preview".localized)
@@ -230,6 +264,7 @@ struct CapturePreviewView: View {
         .frame(maxWidth: contentWidth, maxHeight: contentHeight)
         .frame(width: size.width, height: size.height)
         .offset(y: (top - bottom) / 2)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: postAnnotation.isOpen)
     }
 
     private func gifPreview(url: URL, palette: StudioPalette) -> some View {
@@ -262,11 +297,18 @@ struct CapturePreviewView: View {
 
     @ViewBuilder
     private func previewImage(_ image: NSImage, palette: StudioPalette) -> some View {
-        if isBeautified {
-            Image(nsImage: image)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
+        let rawImageView = Image(nsImage: image)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .overlay {
+                if postAnnotation.isOpen || postAnnotation.hasAnnotations {
+                    postCaptureAnnotationOverlay(image: image, palette: palette)
+                }
+            }
+
+        if isBeautified && !postAnnotation.isOpen {
+            rawImageView
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .shadow(color: palette.previewShadow, radius: 20, y: 10)
                 .padding(30)
@@ -280,16 +322,424 @@ struct CapturePreviewView: View {
                 )
                 .shadow(color: palette.previewShadow, radius: 24, y: 14)
         } else {
-            Image(nsImage: image)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
+            rawImageView
                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(palette.hairline, lineWidth: 1)
+                        .strokeBorder(postAnnotation.isOpen ? palette.accent.opacity(0.65) : palette.hairline,
+                                      lineWidth: postAnnotation.isOpen ? 1.5 : 1)
                 )
                 .shadow(color: palette.previewShadow, radius: 24, y: 12)
+        }
+    }
+
+    // MARK: - Collapsible Post-Capture Annotation Toolbar & Canvas
+
+    private func floatingAnnotationToolbar(palette: StudioPalette, compact: Bool) -> some View {
+        HStack(spacing: 4) {
+            // Shape & Drawing Tools
+            HStack(spacing: 2) {
+                ForEach(PostCaptureAnnotationState.supportedTools) { tool in
+                    let selected = postAnnotation.selectedTool == tool
+                    Button {
+                        postAnnotation.select(tool: tool)
+                    } label: {
+                        Image(systemName: tool.symbolName)
+                            .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                            .foregroundStyle(selected ? palette.accent : palette.textPrimary)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                Capsule().fill(selected ? palette.accentSoft : Color.clear)
+                            )
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .help(tool.title)
+                    .accessibilityLabel(tool.title)
+                }
+            }
+
+            toolbarDivider(palette: palette)
+
+            // 6 Crisp Color Picker Dots
+            HStack(spacing: 5) {
+                ForEach(AnnotationColor.allCases) { color in
+                    let isSelected = postAnnotation.selectedColor == color
+                    Button {
+                        postAnnotation.select(color: color)
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(color.swiftUIColor)
+                                .frame(width: 15, height: 15)
+                                .overlay(
+                                    Circle().strokeBorder(
+                                        color == .white ? Color.black.opacity(0.28) : Color.white.opacity(0.45),
+                                        lineWidth: 0.75
+                                    )
+                                )
+                            if isSelected {
+                                Circle()
+                                    .strokeBorder(palette.accent, lineWidth: 1.75)
+                                    .frame(width: 21, height: 21)
+                            }
+                        }
+                        .frame(width: 22, height: 22)
+                        .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .help(color.title)
+                    .accessibilityLabel(color.title)
+                }
+            }
+
+            toolbarDivider(palette: palette)
+
+            // 3-Dot Stroke Width Selector (S / M / L)
+            HStack(spacing: 3) {
+                ForEach(AnnotationStrokeWidth.allCases) { width in
+                    let selected = abs(postAnnotation.strokeWidth - width.rawValue) < 0.01
+                    let dotSize: CGFloat = width == .thin ? 4.5 : (width == .medium ? 7 : 9.5)
+                    Button {
+                        postAnnotation.setStrokeWidth(width.rawValue)
+                    } label: {
+                        Circle()
+                            .fill(selected ? palette.accent : palette.textSecondary.opacity(0.65))
+                            .frame(width: dotSize, height: dotSize)
+                            .frame(width: 22, height: 26)
+                            .background(
+                                Capsule().fill(selected ? palette.accentSoft : Color.clear)
+                            )
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .help(width.title)
+                    .accessibilityLabel(width.title)
+                }
+            }
+
+            toolbarDivider(palette: palette)
+
+            // Undo, Clear, Save / Done
+            Button {
+                _ = postAnnotation.undo()
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(postAnnotation.canUndo ? palette.textPrimary : palette.textTertiary)
+                    .frame(width: 26, height: 28)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .disabled(!postAnnotation.canUndo)
+            .help("Undo".localized + " (⌘Z)")
+            .accessibilityLabel("Undo".localized)
+
+            Button {
+                postAnnotation.clear()
+                pendingTextOrigin = nil
+                pendingTextDraft = ""
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(postAnnotation.canClear ? palette.coral : palette.textTertiary)
+                    .frame(width: 26, height: 28)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .disabled(!postAnnotation.canClear)
+            .help("Clear".localized)
+            .accessibilityLabel("Clear".localized)
+
+            Button {
+                saveAndCloseAnnotations()
+            } label: {
+                Text(postAnnotation.hasAnnotations ? "Save".localized : "Done".localized)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(Capsule().fill(palette.accent))
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .help(postAnnotation.hasAnnotations ? "Save".localized : "Done".localized)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 40)
+        .background { floatingPillBackground(palette: palette) }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func toolbarDivider(palette: StudioPalette) -> some View {
+        Rectangle()
+            .fill(palette.hairline)
+            .frame(width: 1, height: 18)
+            .padding(.horizontal, 3)
+    }
+
+    private func postCaptureAnnotationOverlay(image: NSImage, palette: StudioPalette) -> some View {
+        GeometryReader { geo in
+            let imageRect = CGRect(origin: .zero, size: geo.size)
+            let renderList = currentPostCaptureRenderAnnotations(in: geo.size)
+
+            ZStack(alignment: .topLeading) {
+                AnnotationVectorCanvas(annotations: renderList, selectionRect: imageRect)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .allowsHitTesting(false)
+
+                ForEach(Array(renderList.enumerated()), id: \.offset) { _, ann in
+                    if case .text(let origin, let text, let color, let fontSize) = ann {
+                        AnnotationTextBadge(text: text, color: color, fontSize: fontSize)
+                            .offset(x: origin.x, y: origin.y)
+                            .allowsHitTesting(false)
+                    }
+                }
+
+                if let origin = pendingTextOrigin {
+                    let pos = CGPoint(x: origin.x * geo.size.width, y: origin.y * geo.size.height)
+                    TextField("Text", text: $pendingTextDraft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: AnnotationDefaults.textFontSize, weight: .semibold))
+                        .foregroundStyle(postAnnotation.selectedColor.swiftUIColor)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .frame(width: 160)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.black.opacity(0.68))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(palette.accent, lineWidth: 1.5)
+                        )
+                        .focused($isTextInputFocused)
+                        .onSubmit { commitPendingText() }
+                        .offset(
+                            x: min(max(pos.x, 4), max(4, geo.size.width - 168)),
+                            y: min(max(pos.y, 4), max(4, geo.size.height - 34))
+                        )
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard postAnnotation.isOpen else { return }
+                        if postAnnotation.selectedTool == .text { return }
+                        let start = PostCaptureAnnotationState.normalizedPoint(value.startLocation, in: imageRect)
+                        let current = PostCaptureAnnotationState.normalizedPoint(value.location, in: imageRect)
+                        if activeDragStart == nil {
+                            activeDragStart = start
+                            if postAnnotation.selectedTool == .freehand {
+                                activeFreehand = [start]
+                            }
+                        }
+                        activeDragCurrent = current
+                        if postAnnotation.selectedTool == .freehand {
+                            if let last = activeFreehand.last {
+                                if hypot(current.x - last.x, current.y - last.y) > 0.002 {
+                                    activeFreehand.append(current)
+                                }
+                            } else {
+                                activeFreehand = [current]
+                            }
+                        }
+                    }
+                    .onEnded { value in
+                        guard postAnnotation.isOpen else { return }
+                        let start = PostCaptureAnnotationState.normalizedPoint(value.startLocation, in: imageRect)
+                        let end = PostCaptureAnnotationState.normalizedPoint(value.location, in: imageRect)
+                        if postAnnotation.selectedTool == .text {
+                            if pendingTextOrigin != nil { commitPendingText() }
+                            pendingTextOrigin = end
+                            pendingTextDraft = ""
+                            DispatchQueue.main.async { isTextInputFocused = true }
+                            return
+                        }
+                        commitDragAnnotation(start: start, end: end)
+                    }
+            )
+            .allowsHitTesting(postAnnotation.isOpen)
+        }
+    }
+
+    private func currentPostCaptureRenderAnnotations(in size: CGSize) -> [CaptureAnnotation] {
+        var normalized = postAnnotation.annotations
+        if let start = activeDragStart, let current = activeDragCurrent {
+            if let live = makeNormalizedAnnotation(start: start, end: current, freehand: activeFreehand) {
+                normalized.append(live)
+            }
+        }
+        return PostCaptureAnnotationState.denormalized(normalized, for: size, lineWidthScale: 1.0)
+    }
+
+    private func makeNormalizedAnnotation(start: CGPoint, end: CGPoint, freehand: [CGPoint]) -> CaptureAnnotation? {
+        let color = postAnnotation.selectedColor
+        let lw = postAnnotation.strokeWidth
+        switch postAnnotation.selectedTool {
+        case .rectangle:
+            let rect = CGRect(x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y).standardized
+            return (rect.width > 0.004 || rect.height > 0.004) ? .rectangle(rect: rect, color: color, lineWidth: lw) : nil
+        case .ellipse:
+            let rect = CGRect(x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y).standardized
+            return (rect.width > 0.004 || rect.height > 0.004) ? .ellipse(rect: rect, color: color, lineWidth: lw) : nil
+        case .arrow:
+            return hypot(end.x - start.x, end.y - start.y) > 0.006 ? .arrow(start: start, end: end, color: color, lineWidth: lw) : nil
+        case .line:
+            return hypot(end.x - start.x, end.y - start.y) > 0.006 ? .line(start: start, end: end, color: color, lineWidth: lw) : nil
+        case .freehand:
+            var pts = freehand
+            if pts.last != end { pts.append(end) }
+            return pts.count > 1 ? .freehand(points: pts, color: color, lineWidth: lw) : nil
+        case .text, .mosaic:
+            return nil
+        }
+    }
+
+    private func commitDragAnnotation(start: CGPoint, end: CGPoint) {
+        if let created = makeNormalizedAnnotation(start: start, end: end, freehand: activeFreehand) {
+            postAnnotation.add(created)
+        }
+        activeDragStart = nil
+        activeDragCurrent = nil
+        activeFreehand = []
+    }
+
+    private func commitPendingText() {
+        let trimmed = pendingTextDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let origin = pendingTextOrigin, !trimmed.isEmpty {
+            postAnnotation.add(.text(origin: origin, text: trimmed, color: postAnnotation.selectedColor,
+                                     fontSize: AnnotationDefaults.textFontSize))
+        }
+        pendingTextOrigin = nil
+        pendingTextDraft = ""
+        isTextInputFocused = false
+    }
+
+    private func resetPostAnnotationSession() {
+        postAnnotation.close()
+        postAnnotation.clear()
+        activeDragStart = nil
+        activeDragCurrent = nil
+        activeFreehand = []
+        pendingTextOrigin = nil
+        pendingTextDraft = ""
+    }
+
+    private func toggleAnnotateToolbar() {
+        if postAnnotation.isOpen {
+            saveAndCloseAnnotations()
+        } else {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                postAnnotation.toggleOpen()
+            }
+        }
+    }
+
+    private func saveAndCloseAnnotations() {
+        if pendingTextOrigin != nil { commitPendingText() }
+        if postAnnotation.hasAnnotations, let url = displayedURL {
+            bakeAnnotations(to: url, copyAfter: false)
+        }
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.9)) {
+            postAnnotation.close()
+        }
+    }
+
+    @discardableResult
+    private func bakeAnnotations(to url: URL, copyAfter: Bool) -> Bool {
+        guard postAnnotation.hasAnnotations else { return false }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let nsImage = NSImage(contentsOf: url),
+              let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            toast.show("Preview unavailable".localized, style: .error)
+            return false
+        }
+        let baked = CaptureAnnotationRenderer.renderNormalized(
+            annotations: postAnnotation.annotations,
+            onto: cgImage
+        )
+        do {
+            try CaptureAnnotationRenderer.writeAnnotatedImage(baked, to: url)
+            postAnnotation.clear()
+            historyManager.reloadImageCaches(for: url)
+            storageManager.reloadLastCaptureThumbnail(matching: url)
+            if copyAfter {
+                let annotated = NSImage(cgImage: baked, size: NSSize(width: baked.width, height: baked.height))
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects([annotated])
+                toast.show("Image copied".localized + " (⌘C)")
+            } else {
+                toast.show("Annotations saved".localized)
+            }
+            return true
+        } catch {
+            NSSound.beep()
+            toast.show("Preview unavailable".localized, style: .error)
+            return false
+        }
+    }
+
+    private func installAnnotationKeyMonitor() {
+        removeAnnotationKeyMonitor()
+        annotationKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard postAnnotation.isOpen else { return event }
+            if event.keyCode == 53 { // Esc
+                if pendingTextOrigin != nil {
+                    pendingTextOrigin = nil
+                    pendingTextDraft = ""
+                    return nil
+                }
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.9)) {
+                    postAnnotation.close()
+                }
+                return nil
+            }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags == .command && event.charactersIgnoringModifiers?.lowercased() == "z" {
+                if postAnnotation.canUndo {
+                    _ = postAnnotation.undo()
+                    return nil
+                }
+            }
+            return event
+        }
+    }
+
+    private func removeAnnotationKeyMonitor() {
+        if let monitor = annotationKeyMonitor {
+            NSEvent.removeMonitor(monitor)
+            annotationKeyMonitor = nil
+        }
+    }
+
+    private func seedAuditAnnotationShowcase() {
+        guard isImage, !isGIF, previewThumbnail != nil else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+            postAnnotation.isOpen = true
+            postAnnotation.selectedTool = .arrow
+            postAnnotation.selectedColor = .red
+            postAnnotation.annotations = [
+                .rectangle(rect: CGRect(x: 0.14, y: 0.18, width: 0.28, height: 0.22), color: .red, lineWidth: 4),
+                .ellipse(rect: CGRect(x: 0.56, y: 0.22, width: 0.24, height: 0.20), color: .blue, lineWidth: 4),
+                .arrow(start: CGPoint(x: 0.44, y: 0.62), end: CGPoint(x: 0.58, y: 0.41), color: .amber, lineWidth: 4),
+                .line(start: CGPoint(x: 0.16, y: 0.72), end: CGPoint(x: 0.46, y: 0.72), color: .green, lineWidth: 4),
+                .freehand(points: [
+                    CGPoint(x: 0.56, y: 0.68),
+                    CGPoint(x: 0.62, y: 0.62),
+                    CGPoint(x: 0.68, y: 0.71),
+                    CGPoint(x: 0.75, y: 0.60),
+                    CGPoint(x: 0.82, y: 0.68)
+                ], color: .white, lineWidth: 4)
+            ]
         }
     }
 
@@ -372,6 +822,17 @@ struct CapturePreviewView: View {
             }
 
             if isImage && !isGIF, let url {
+                PillActionButton(
+                    title: compact ? nil : "Annotate".localized,
+                    systemImage: "pencil.tip.crop.circle",
+                    isActive: postAnnotation.isOpen,
+                    palette: palette,
+                    help: "Annotate".localized
+                ) {
+                    toggleAnnotateToolbar()
+                }
+                .disabled(previewThumbnail == nil)
+
                 PillActionButton(
                     title: compact ? nil : "Beautify".localized,
                     systemImage: "sparkles.rectangle.stack",
@@ -471,6 +932,10 @@ struct CapturePreviewView: View {
     // MARK: - Actions
 
     private func copyImage(at url: URL) {
+        if postAnnotation.hasAnnotations {
+            _ = bakeAnnotations(to: url, copyAfter: true)
+            return
+        }
         guard historyManager.copyImage(at: url) else { return }
         toast.show((CaptureHistory.isGIF(url) ? "GIF copied".localized : "Image copied".localized) + " (⌘C)")
     }

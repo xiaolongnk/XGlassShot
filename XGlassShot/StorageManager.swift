@@ -467,6 +467,13 @@ final class StorageManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "lastCaptureBookmark")
     }
 
+    /// Reloads the recent capture thumbnail after in-place post-capture annotation edits.
+    func reloadLastCaptureThumbnail(matching url: URL) {
+        guard let current = lastCaptureURL,
+              CaptureHistory.normalizedURL(current) == CaptureHistory.normalizedURL(url) else { return }
+        loadThumbnail(for: current)
+    }
+
     private func updateLastCapture(url: URL) {
         lastCaptureAccess?.stopAccessingSecurityScopedResource()
         lastCaptureAccess = nil

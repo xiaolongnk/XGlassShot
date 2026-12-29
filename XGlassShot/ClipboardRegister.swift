@@ -258,6 +258,18 @@ final class ClipboardRegisterManager: ObservableObject {
         copiedText[history.entries[position].id] = text
     }
 
+    /// Refreshes both the full preview and sidebar thumbnail after an in-place annotation save.
+    func reloadImageCaches(for url: URL) {
+        let key = CaptureHistory.normalizedURL(url)
+        historyThumbnails.removeValue(forKey: key)
+        thumbnailRequests.remove(key)
+        requestHistoryThumbnail(for: key)
+        if let previewURL, CaptureHistory.normalizedURL(previewURL) == key,
+           let entry = history.entries.first(where: { $0.url == key }) {
+            _ = loadPreview(entry)
+        }
+    }
+
     @discardableResult
     func copyImage(at url: URL, to pasteboard: NSPasteboard = .general) -> Bool {
         let position = history.position(of: url)

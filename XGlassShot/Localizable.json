@@ -249,7 +249,10 @@
     "Hide App": "Hide App",
     "Cut": "Cut",
     "Paste": "Paste",
-    "Shortcut occupied by another app": "Shortcut occupied by another app"
+    "Shortcut occupied by another app": "Shortcut occupied by another app",
+    "Annotate": "Annotate",
+    "Save": "Save",
+    "Annotations saved": "Annotations saved"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -501,7 +504,10 @@
     "Hide App": "隐藏应用",
     "Cut": "剪切",
     "Paste": "粘贴",
-    "Shortcut occupied by another app": "快捷键已被其他应用占用"
+    "Shortcut occupied by another app": "快捷键已被其他应用占用",
+    "Annotate": "标注",
+    "Save": "保存",
+    "Annotations saved": "标注已保存"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -753,7 +759,10 @@
     "Hide App": "アプリを隠す",
     "Cut": "カット",
     "Paste": "ペースト",
-    "Shortcut occupied by another app": "ショートカットは他のアプリで使用中です"
+    "Shortcut occupied by another app": "ショートカットは他のアプリで使用中です",
+    "Annotate": "注釈",
+    "Save": "保存",
+    "Annotations saved": "注釈を保存しました"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -1005,7 +1014,10 @@
     "Hide App": "Ocultar app",
     "Cut": "Cortar",
     "Paste": "Pegar",
-    "Shortcut occupied by another app": "Atajo ocupado por otra app"
+    "Shortcut occupied by another app": "Atajo ocupado por otra app",
+    "Annotate": "Anotar",
+    "Save": "Guardar",
+    "Annotations saved": "Anotaciones guardadas"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1257,7 +1269,10 @@
     "Hide App": "Masquer l'app",
     "Cut": "Couper",
     "Paste": "Coller",
-    "Shortcut occupied by another app": "Raccourci utilisé par une autre app"
+    "Shortcut occupied by another app": "Raccourci utilisé par une autre app",
+    "Annotate": "Annoter",
+    "Save": "Enregistrer",
+    "Annotations saved": "Annotations enregistrées"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1509,7 +1524,10 @@
     "Hide App": "App ausblenden",
     "Cut": "Ausschneiden",
     "Paste": "Einsetzen",
-    "Shortcut occupied by another app": "Kurzbefehl wird von einer anderen App verwendet"
+    "Shortcut occupied by another app": "Kurzbefehl wird von einer anderen App verwendet",
+    "Annotate": "Markieren",
+    "Save": "Sichern",
+    "Annotations saved": "Markierungen gesichert"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1761,7 +1779,10 @@
     "Hide App": "앱 가리기",
     "Cut": "오려두기",
     "Paste": "붙여넣기",
-    "Shortcut occupied by another app": "다른 앱에서 사용 중인 단축키입니다"
+    "Shortcut occupied by another app": "다른 앱에서 사용 중인 단축키입니다",
+    "Annotate": "주석",
+    "Save": "저장",
+    "Annotations saved": "주석이 저장되었습니다"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -2016,7 +2037,10 @@
     "Hide App": "隱藏應用程式",
     "Cut": "剪下",
     "Paste": "貼上",
-    "Shortcut occupied by another app": "快捷鍵已被其他應用程式佔用"
+    "Shortcut occupied by another app": "快捷鍵已被其他應用程式佔用",
+    "Annotate": "標註",
+    "Save": "儲存",
+    "Annotations saved": "標註已儲存"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -2271,7 +2295,10 @@
     "Hide App": "Nascondi app",
     "Cut": "Taglia",
     "Paste": "Incolla",
-    "Shortcut occupied by another app": "Abbreviazione occupata da un'altra app"
+    "Shortcut occupied by another app": "Abbreviazione occupata da un'altra app",
+    "Annotate": "Annotate",
+    "Save": "Save",
+    "Annotations saved": "Annotations saved"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2526,6 +2553,9 @@
     "Hide App": "Verberg app",
     "Cut": "Knip",
     "Paste": "Plak",
-    "Shortcut occupied by another app": "Sneltoets wordt gebruikt door een andere app"
+    "Shortcut occupied by another app": "Sneltoets wordt gebruikt door een andere app",
+    "Annotate": "Annotate",
+    "Save": "Save",
+    "Annotations saved": "Annotations saved"
   }
 }

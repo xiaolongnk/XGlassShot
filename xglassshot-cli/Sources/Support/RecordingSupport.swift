@@ -174,16 +174,11 @@ enum CaptureTargetBuilder {
 
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.showsCursor = !noCursor
-        config.capturesAudio = audio || mic
-        if audio || mic {
+        config.capturesAudio = audio
+        if audio {
             config.sampleRate = 48_000
             config.channelCount = 2
             config.excludesCurrentProcessAudio = true
-        }
-        if mic {
-            if #available(macOS 15.0, *) {
-                config.captureMicrophone = true
-            }
         }
         let normalizedFPS = VideoBeautifyMath.normalizedFPS(fps)
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(normalizedFPS))
@@ -208,24 +203,34 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
     private let fps: Int
     private let audioEnabled: Bool
     private let micEnabled: Bool
+    private let micNoiseSuppressionEnabled: Bool
     private let fileType: AVFileType
 
     private var assetWriter: AVAssetWriter?
     private var videoInput: AVAssetWriterInput?
     private var audioInput: AVAssetWriterInput?
     private var mixer: StereoAudioMixer?
+    private var microphoneEngine: MicrophoneCaptureEngine?
     private var writerConfigured = false
     private var isRecording = true
     private var sessionStartTime: CMTime?
     private var lastVideoTime: CMTime?
     private var finished = false
 
-    init(outputURL: URL, quality: PixelQuality, fps: Int, audioEnabled: Bool, micEnabled: Bool = false) throws {
+    init(
+        outputURL: URL,
+        quality: PixelQuality,
+        fps: Int,
+        audioEnabled: Bool,
+        micEnabled: Bool = false,
+        micNoiseSuppressionEnabled: Bool = true
+    ) throws {
         self.outputURL = outputURL
         self.quality = quality
         self.fps = VideoBeautifyMath.normalizedFPS(fps)
         self.audioEnabled = audioEnabled
         self.micEnabled = micEnabled
+        self.micNoiseSuppressionEnabled = micNoiseSuppressionEnabled
         self.fileType = outputURL.pathExtension.lowercased() == "mp4" ? .mp4 : .mov
         super.init()
         do {
@@ -252,7 +257,33 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
     }
 
     /// Attaches screen and (optionally) system-audio / microphone outputs and starts capture.
+    /// Microphone capture uses Apple AVAudioEngine + voice processing (AI noise
+    /// suppression + AEC) with graceful fallback to ScreenCaptureKit's mic stream.
     func start(filter: SCContentFilter, configuration: SCStreamConfiguration) async throws {
+        var useSCKMicFallback = false
+        if micEnabled {
+            let candidate = MicrophoneCaptureEngine(
+                noiseSuppressionEnabled: micNoiseSuppressionEnabled,
+                queue: writerQueue
+            ) { [weak self] sample in
+                self?.handleAudio(sample, source: .microphone)
+            }
+            do {
+                try candidate.start()
+                microphoneEngine = candidate
+            } catch {
+                useSCKMicFallback = true
+            }
+        }
+        if useSCKMicFallback {
+            if #available(macOS 15.0, *) {
+                configuration.captureMicrophone = true
+                configuration.capturesAudio = true
+                configuration.sampleRate = 48_000
+                configuration.channelCount = 2
+                configuration.excludesCurrentProcessAudio = true
+            }
+        }
         let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
         self.stream = stream
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: writerQueue)
@@ -260,17 +291,25 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
             // Audio is best-effort: never fail a video recording if audio cannot attach.
             try? stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: writerQueue)
         }
-        if micEnabled {
+        if micEnabled && useSCKMicFallback {
             if #available(macOS 15.0, *) {
                 try? stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: writerQueue)
             }
         }
-        try await stream.startCapture()
+        do {
+            try await stream.startCapture()
+        } catch {
+            microphoneEngine?.stop()
+            microphoneEngine = nil
+            throw error
+        }
     }
 
     /// Stops capture, finalizes the file off-main, and returns when complete.
     func stopAndFinish() async {
         isRecording = false
+        microphoneEngine?.stop()
+        microphoneEngine = nil
         if let stream {
             try? await stream.stopCapture()
         }
@@ -301,6 +340,8 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
     /// Cancels an unfinished recording and removes the partial file.
     func cancel() {
         isRecording = false
+        microphoneEngine?.stop()
+        microphoneEngine = nil
         if let stream { Task { try? await stream.stopCapture() } }
         writerQueue.async { [weak self] in
             guard let self, let writer = self.assetWriter else { return }
@@ -384,7 +425,8 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
             let newMixer = StereoAudioMixer(
                 minimumPTS: start,
                 systemEnabled: audioEnabled,
-                microphoneEnabled: micEnabled
+                microphoneEnabled: micEnabled,
+                noiseSuppressionEnabled: micNoiseSuppressionEnabled
             ) { [weak self] mixedSample in
                 guard let self, let input = self.audioInput, input.isReadyForMoreMediaData else { return }
                 _ = input.append(mixedSample)

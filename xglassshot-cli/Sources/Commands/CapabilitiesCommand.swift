@@ -21,12 +21,12 @@ struct CapabilitiesCommand: ParsableCommand {
                 ),
                 CapabilityCommand(
                     name: "record",
-                    options: ["--app", "--window-id", "--screen", "--region", "--padding", "--quality", "--duration", "--no-cursor", "--audio", "--mic", "--fps", "--backdrop", "--aspect", "--preset", "--output", "--directory", "--prefix"],
-                    result: ["status", "output", "path", "duration_s", "width", "height", "fps", "bytes", "frames", "cursor", "audio", "mic", "quality"]
+                    options: ["--app", "--window-id", "--screen", "--region", "--padding", "--quality", "--duration", "--no-cursor", "--audio", "--mic", "--raw-mic", "--fps", "--backdrop", "--aspect", "--preset", "--output", "--directory", "--prefix"],
+                    result: ["status", "output", "path", "duration_s", "width", "height", "fps", "bytes", "frames", "cursor", "audio", "mic", "mic_noise_suppression", "quality"]
                 ),
                 CapabilityCommand(
                     name: "record start",
-                    options: ["--screen", "--region", "--app", "--window-id", "--padding", "--quality", "--no-cursor", "--audio", "--mic", "--fps", "--output", "--directory", "--prefix"],
+                    options: ["--screen", "--region", "--app", "--window-id", "--padding", "--quality", "--no-cursor", "--audio", "--mic", "--raw-mic", "--fps", "--output", "--directory", "--prefix"],
                     result: ["status", "output"]
                 ),
                 CapabilityCommand(name: "record stop", options: [], result: ["path", "duration_s"]),
@@ -52,6 +52,7 @@ struct CapabilitiesCommand: ParsableCommand {
                 "Screenshot/beautify with --backdrop composites the window centered with a soft studio shadow, rounded frame and breathing padding.",
                 "`record` (foreground) supports --duration, --no-cursor, --audio (system audio), --mic (microphone mixed with system audio into AAC 48 kHz stereo 192 kbps), --fps (default 60), --quality 4k|1080p (default 4k), and optional --backdrop/--aspect/--preset to beautify the capture in one step.",
                 "Use --region x,y,w,h to record any custom screen region (for example two apps side by side) at true 2x Retina quality with audio.",
+                "Microphone capture (--mic) enables Apple native voice processing (AI ambient noise suppression + acoustic echo cancellation) plus an 80 Hz high-pass fan-rumble filter and soft speech-floor noise gate by default; pass --raw-mic to opt out. System audio is always kept clean and unprocessed.",
                 "`beautify-video <input>` composites video onto a studio backdrop with rounded corners, soft shadow, balanced padding, --aspect original|16:9|9:16, --trim-start/--trim-end, and --preset master|social|gif. Social MP4 targets under 3 MB; GIF samples at 15fps.",
                 "`ocr <image>` uses Apple Vision accurate recognition with zh-Hans and en-US language correction, returning path, text and lines.",
                 "Use --output for an exact path, or --directory and --prefix for unique automatic names.",

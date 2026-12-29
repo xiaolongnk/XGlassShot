@@ -12,6 +12,7 @@ struct SettingsDock: View {
     @AppStorage(GlassCapPreferences.hideCursorWhileRecordingKey) private var hideCursorWhileRecording = GlassCapPreferences.defaultHideCursorWhileRecording
     @AppStorage(GlassCapPreferences.recordSystemAudioKey) private var recordSystemAudio = GlassCapPreferences.defaultRecordSystemAudio
     @AppStorage(GlassCapPreferences.recordMicrophoneKey) private var recordMicrophone = GlassCapPreferences.defaultRecordMicrophone
+    @AppStorage(GlassCapPreferences.micNoiseSuppressionKey) private var micNoiseSuppression = GlassCapPreferences.defaultMicNoiseSuppression
     @AppStorage(GlassCapPreferences.recordingFrameRateKey) private var recordingFrameRate = GlassCapPreferences.defaultRecordingFrameRate
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -331,6 +332,15 @@ struct SettingsDock: View {
                 Toggle("Record microphone".localized, isOn: $recordMicrophone)
                     .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
             }
+            Divider()
+            SettingsRow("Mic noise suppression".localized) {
+                Toggle("Mic noise suppression".localized, isOn: $micNoiseSuppression)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
+                    .help("Voice processing, echo cancellation & 80 Hz rumble filter".localized)
+            }
+            Text("Voice processing, echo cancellation & 80 Hz rumble filter".localized)
+                .font(.caption).foregroundStyle(palette.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
             Divider()
             SettingsRow("Capture sound".localized) {
                 Toggle("Capture sound".localized, isOn: $storageManager.playCaptureSound)

@@ -145,7 +145,9 @@ lumicat record --app ReadOwl --no-cursor --audio --fps 60 --output /tmp/raw.mov
 
 `--quality 4k` (default) captures at true 2x Retina physical pixels capped cleanly at 3840×2160 with H.264 High Profile at 24–35 Mbps; `--quality 1080p` caps at 1920×1080 with 12–16 Mbps. `--mic` enables microphone capture on macOS 15+ and mixes it with system audio into a single AAC 48 kHz stereo 192 kbps track; if the microphone is unavailable, system audio keeps recording gracefully. `--region x,y,w,h` records any custom screen region (e.g. two apps side by side) at true Retina 4K with audio.
 
-`record start` / `record stop` also accept `--no-cursor`, `--audio`, `--mic`, `--fps` and `--quality 4k|1080p`.
+`--mic` enables Apple-native microphone noise suppression by default: AVAudioEngine voice processing (`AVAudioInputNode.setVoiceProcessingEnabled(true)` — FaceTime-class AI ambient noise suppression + acoustic echo cancellation), plus a pure-Swift 80 Hz biquad high-pass filter (removes Mac fan rumble / AC hum) and a gentle speech-floor noise gate applied strictly to the microphone channel before mixing. System audio is never processed and stays bit-clean. Pass `--raw-mic` to opt out and record raw microphone audio.
+
+`record start` / `record stop` also accept `--no-cursor`, `--audio`, `--mic`, `--raw-mic`, `--fps` and `--quality 4k|1080p`.
 
 Beautify an existing video (trim, studio backdrop, rounded corners, shadow, aspect framing, MP4/GIF):
 

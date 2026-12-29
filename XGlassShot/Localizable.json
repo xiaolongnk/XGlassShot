@@ -272,7 +272,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = Quality · 4K ↔ 1080p",
     "Record microphone": "Record microphone",
     "System Audio": "System Audio",
-    "Microphone": "Microphone"
+    "Microphone": "Microphone",
+    "Mic noise suppression": "Mic noise suppression",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Voice processing, echo cancellation & 80 Hz rumble filter"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -547,7 +549,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = 画质 · 4K ↔ 1080p",
     "Record microphone": "录制麦克风",
     "System Audio": "系统音频",
-    "Microphone": "麦克风"
+    "Microphone": "麦克风",
+    "Mic noise suppression": "麦克风降噪",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "语音处理、回声消除与 80 Hz 低频隆隆声过滤"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -822,7 +826,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = 画質 · 4K ↔ 1080p",
     "Record microphone": "マイクを録音",
     "System Audio": "システムオーディオ",
-    "Microphone": "マイク"
+    "Microphone": "マイク",
+    "Mic noise suppression": "マイクのノイズ抑制",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "ボイスプロセッシング、エコーキャンセル、80 Hz 低音フィルター"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -1097,7 +1103,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = Calidad · 4K ↔ 1080p",
     "Record microphone": "Grabar micrófono",
     "System Audio": "Audio del sistema",
-    "Microphone": "Micrófono"
+    "Microphone": "Micrófono",
+    "Mic noise suppression": "Supresión de ruido del micrófono",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Procesamiento de voz, cancelación de eco y filtro de 80 Hz"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1372,7 +1380,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = Qualité · 4K ↔ 1080p",
     "Record microphone": "Enregistrer le micro",
     "System Audio": "Audio système",
-    "Microphone": "Microphone"
+    "Microphone": "Microphone",
+    "Mic noise suppression": "Réduction du bruit du micro",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Traitement vocal, annulation d’écho et filtre 80 Hz"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1647,7 +1657,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = Qualität · 4K ↔ 1080p",
     "Record microphone": "Mikrofon aufnehmen",
     "System Audio": "Systemaudio",
-    "Microphone": "Mikrofon"
+    "Microphone": "Mikrofon",
+    "Mic noise suppression": "Mikrofon-Rauschunterdrückung",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Sprachverarbeitung, Echounterdrückung & 80-Hz-Filter"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1922,7 +1934,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = 화질 · 4K ↔ 1080p",
     "Record microphone": "마이크 녹음",
     "System Audio": "시스템 오디오",
-    "Microphone": "마이크"
+    "Microphone": "마이크",
+    "Mic noise suppression": "마이크 노이즈 억제",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "음성 처리, 에코 제거 및 80Hz 럼블 필터"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -2200,7 +2214,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = 畫質 · 4K ↔ 1080p",
     "Record microphone": "錄製麥克風",
     "System Audio": "系統音訊",
-    "Microphone": "麥克風"
+    "Microphone": "麥克風",
+    "Mic noise suppression": "麥克風降噪",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "語音處理、回音消除與 80 Hz 低頻隆隆聲過濾"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -2478,7 +2494,9 @@
     "Q = Quality · 4K ↔ 1080p": "Q = Qualità · 4K ↔ 1080p",
     "Record microphone": "Registra microfono",
     "System Audio": "Audio di sistema",
-    "Microphone": "Microfono"
+    "Microphone": "Microfono",
+    "Mic noise suppression": "Riduzione del rumore del microfono",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Elaborazione vocale, cancellazione eco e filtro 80 Hz"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2756,6 +2774,8 @@
     "Q = Quality · 4K ↔ 1080p": "Q = Kwaliteit · 4K ↔ 1080p",
     "Record microphone": "Microfoon opnemen",
     "System Audio": "Systeemaudio",
-    "Microphone": "Microfoon"
+    "Microphone": "Microfoon",
+    "Mic noise suppression": "Microfoonruisonderdrukking",
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Spraakverwerking, echocancellatie en 80Hz-filter"
   }
 }

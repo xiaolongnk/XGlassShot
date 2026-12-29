@@ -84,13 +84,28 @@ nonisolated enum GlassCapPreferences {
     static let hideCursorWhileRecordingKey = "recordingHideCursor"
     static let recordSystemAudioKey = "recordingSystemAudio"
     static let recordMicrophoneKey = "recordingMicrophone"
+    static let micNoiseSuppressionKey = "recordingMicNoiseSuppression"
     static let recordingFrameRateKey = "recordingFrameRate"
 
     static let defaultHideCursorWhileRecording = false
     static let defaultRecordSystemAudio = false
     static let defaultRecordMicrophone = false
+    static let defaultMicNoiseSuppression = true
     static let defaultRecordingFrameRate = 60
     static let supportedRecordingFrameRates = [30, 60]
+
+    /// Apple voice processing + 80 Hz high-pass/noise gate is ON by default
+    /// whenever microphone capture is enabled; users can opt out to raw mic.
+    static func micNoiseSuppressionEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: micNoiseSuppressionKey) != nil else {
+            return defaultMicNoiseSuppression
+        }
+        return defaults.bool(forKey: micNoiseSuppressionKey)
+    }
+
+    static func setMicNoiseSuppressionEnabled(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: micNoiseSuppressionKey)
+    }
 
     static func recordsMicrophone(in defaults: UserDefaults = .standard) -> Bool {
         guard defaults.object(forKey: recordMicrophoneKey) != nil else {

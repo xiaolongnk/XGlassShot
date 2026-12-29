@@ -7,6 +7,117 @@ nonisolated enum AudioSampleSource: Sendable {
     case microphone
 }
 
+// MARK: - Microphone-only noise suppression DSP (pure Swift)
+
+/// Second-order biquad high-pass filter (default 80 Hz, Q = 0.5 critically
+/// damped) that strips Mac fan rumble, AC hum and desk vibration below speech.
+nonisolated struct BiquadHighPassFilter: Sendable {
+    private let b0: Float
+    private let b1: Float
+    private let b2: Float
+    private let a1: Float
+    private let a2: Float
+    private var z1: Float = 0
+    private var z2: Float = 0
+
+    init(
+        cutoffHz: Double = 80,
+        sampleRate: Double = RecordingSpec.audioSampleRate,
+        q: Double = 0.5
+    ) {
+        let safeRate = max(sampleRate, 8_000)
+        let safeCutoff = min(max(cutoffHz, 10), safeRate * 0.45)
+        let omega = 2.0 * Double.pi * safeCutoff / safeRate
+        let cosOmega = cos(omega)
+        let alpha = sin(omega) / (2.0 * max(q, 0.1))
+        let a0 = 1.0 + alpha
+        self.b0 = Float(((1.0 + cosOmega) / 2.0) / a0)
+        self.b1 = Float((-(1.0 + cosOmega)) / a0)
+        self.b2 = Float(((1.0 + cosOmega) / 2.0) / a0)
+        self.a1 = Float((-2.0 * cosOmega) / a0)
+        self.a2 = Float((1.0 - alpha) / a0)
+    }
+
+    mutating func process(_ input: Float) -> Float {
+        let output = b0 * input + z1
+        z1 = b1 * input - a1 * output + z2
+        z2 = b2 * input - a2 * output
+        return output
+    }
+
+    mutating func reset() {
+        z1 = 0
+        z2 = 0
+    }
+}
+
+/// Gentle speech-floor noise gate: attenuates room hiss below the speech band
+/// smoothly toward `floorGainDB` while passing normal speech transparently
+/// (unity gain). Envelope has a fast attack and slow release to avoid pumping.
+nonisolated struct SoftNoiseGate: Sendable {
+    let thresholdDB: Double
+    let floorGainDB: Double
+    private let lowThresholdLinear: Float
+    private let highThresholdLinear: Float
+    private let floorGain: Float
+    private let attackCoef: Float
+    private let releaseCoef: Float
+    private var envelope: Float = 0
+    private var gain: Float = 1
+
+    init(
+        thresholdDB: Double = -45,
+        floorGainDB: Double = -24,
+        sampleRate: Double = RecordingSpec.audioSampleRate,
+        attackMs: Double = 5,
+        releaseMs: Double = 120
+    ) {
+        self.thresholdDB = thresholdDB
+        self.floorGainDB = floorGainDB
+        let lowDB = thresholdDB - 6.0
+        let highDB = thresholdDB + 6.0
+        let lowLinear = Float(pow(10.0, lowDB / 20.0))
+        let highLinear = Float(pow(10.0, highDB / 20.0))
+        self.lowThresholdLinear = lowLinear
+        self.highThresholdLinear = highLinear
+        self.floorGain = Float(pow(10.0, floorGainDB / 20.0))
+        let rate = max(sampleRate, 8_000)
+        self.attackCoef = Float(1.0 - exp(-1.0 / (rate * max(attackMs, 0.1) / 1000.0)))
+        self.releaseCoef = Float(1.0 - exp(-1.0 / (rate * max(releaseMs, 1.0) / 1000.0)))
+    }
+
+    mutating func process(left: Float, right: Float) -> (Float, Float) {
+        let peak = max(abs(left), abs(right))
+        let coefficient = peak > envelope ? attackCoef : releaseCoef
+        envelope += (peak - envelope) * coefficient
+        let level = max(envelope, 1e-9)
+        let target: Float
+        if level <= lowThresholdLinear {
+            target = floorGain
+        } else if level >= highThresholdLinear {
+            target = 1
+        } else {
+            let t = (log(level) - log(lowThresholdLinear)) / max(log(highThresholdLinear) - log(lowThresholdLinear), 1e-6)
+            let smooth = t * t * (3 - 2 * t)
+            target = floorGain + (1 - floorGain) * smooth
+        }
+        gain = target
+        return (left * gain, right * gain)
+    }
+
+    /// Mono convenience used by unit tests and single-channel processing.
+    mutating func process(_ sample: Float) -> Float {
+        process(left: sample, right: sample).0
+    }
+
+    mutating func reset() {
+        envelope = 0
+        gain = 1
+    }
+
+    var currentGain: Float { gain }
+}
+
 /// Mixes ScreenCaptureKit system audio and microphone PCM sample buffers into
 /// one clean 48 kHz stereo float timeline and emits 16-bit LPCM CMSampleBuffers
 /// for an AAC 48 kHz stereo 192 kbps AVAssetWriterInput. Pure Apple frameworks.
@@ -55,7 +166,13 @@ nonisolated final class StereoAudioMixer: @unchecked Sendable {
     private let output: OutputHandler
     private let systemEnabled: Bool
     private let microphoneEnabled: Bool
+    private let microphoneNoiseSuppression: Bool
     private let minimumPTS: CMTime
+
+    // Microphone-only DSP state (system audio never passes through this).
+    private var micHighPassLeft = BiquadHighPassFilter(cutoffHz: 80)
+    private var micHighPassRight = BiquadHighPassFilter(cutoffHz: 80)
+    private var micNoiseGate = SoftNoiseGate()
 
     private var anchorPTS: CMTime?
     private var converters: [AudioSampleSource: AVAudioConverter] = [:]
@@ -76,11 +193,13 @@ nonisolated final class StereoAudioMixer: @unchecked Sendable {
         minimumPTS: CMTime,
         systemEnabled: Bool,
         microphoneEnabled: Bool,
+        noiseSuppressionEnabled: Bool = true,
         output: @escaping OutputHandler
     ) {
         self.minimumPTS = minimumPTS
         self.systemEnabled = systemEnabled
         self.microphoneEnabled = microphoneEnabled
+        self.microphoneNoiseSuppression = noiseSuppressionEnabled
         self.output = output
     }
 
@@ -132,9 +251,21 @@ nonisolated final class StereoAudioMixer: @unchecked Sendable {
         let writeCount = Int64(frames) - skip
         guard writeCount > 0 else { return }
 
-        ensureCapacity(upTo: writeStart + writeCount)
         let leftChannel = channels[0]
         let rightChannel = converted.format.channelCount > 1 ? channels[1] : channels[0]
+        if source == .microphone && microphoneNoiseSuppression {
+            // Strip fan rumble/AC hum (80 Hz high-pass) and room hiss (soft
+            // speech-floor gate) strictly on the microphone before mixing.
+            for i in 0..<frames {
+                let filteredLeft = micHighPassLeft.process(leftChannel[i])
+                let filteredRight = micHighPassRight.process(rightChannel[i])
+                let gated = micNoiseGate.process(left: filteredLeft, right: filteredRight)
+                leftChannel[i] = gated.0
+                rightChannel[i] = gated.1
+            }
+        }
+
+        ensureCapacity(upTo: writeStart + writeCount)
         for i in 0..<Int(writeCount) {
             let sourceIndex = Int(skip) + i
             let targetIndex = Int(writeStart + Int64(i) - originFrame)

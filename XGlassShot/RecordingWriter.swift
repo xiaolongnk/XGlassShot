@@ -13,6 +13,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     private var frameRate = 60
     private var mixerSystemEnabled = true
     private var mixerMicrophoneEnabled = false
+    private var mixerNoiseSuppressionEnabled = true
     private var mixer: StereoAudioMixer?
     private var sessionStartTime: CMTime?
     private var finishing = false
@@ -34,14 +35,16 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         videoBitrate: Int,
         fps: Int,
         systemAudioEnabled: Bool,
-        microphoneEnabled: Bool
+        microphoneEnabled: Bool,
+        micNoiseSuppressionEnabled: Bool = true
     ) async throws {
         try await prepare(url: url,
                           explicitBitrate: max(1_000_000, videoBitrate),
                           bitrateFactor: 4,
                           fps: fps,
                           systemAudioEnabled: systemAudioEnabled,
-                          microphoneEnabled: microphoneEnabled)
+                          microphoneEnabled: microphoneEnabled,
+                          micNoiseSuppressionEnabled: micNoiseSuppressionEnabled)
     }
 
     private func prepare(
@@ -50,7 +53,8 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         bitrateFactor: Int,
         fps: Int,
         systemAudioEnabled: Bool,
-        microphoneEnabled: Bool
+        microphoneEnabled: Bool,
+        micNoiseSuppressionEnabled: Bool = true
     ) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {
@@ -65,6 +69,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
                     self.frameRate = max(15, min(fps, 120))
                     self.mixerSystemEnabled = systemAudioEnabled
                     self.mixerMicrophoneEnabled = microphoneEnabled
+                    self.mixerNoiseSuppressionEnabled = micNoiseSuppressionEnabled
                     self.mixer = nil
                     self.sessionStartTime = nil
                     self.input = nil
@@ -144,7 +149,8 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
             let newMixer = StereoAudioMixer(
                 minimumPTS: sessionStartTime,
                 systemEnabled: mixerSystemEnabled,
-                microphoneEnabled: mixerMicrophoneEnabled
+                microphoneEnabled: mixerMicrophoneEnabled,
+                noiseSuppressionEnabled: mixerNoiseSuppressionEnabled
             ) { [weak self] mixedSample in
                 guard let self, let input = self.audioInput, input.isReadyForMoreMediaData else { return }
                 _ = input.append(mixedSample)

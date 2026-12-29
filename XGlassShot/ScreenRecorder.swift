@@ -10,6 +10,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     static let shared = ScreenRecorder()
     private var stream: SCStream?
     private let writer = RecordingWriter()
+    private var microphoneEngine: MicrophoneCaptureEngine?
     private var recordingURL: URL?
     var recoveryURL: URL? { recordingURL }
     private var starting = false
@@ -38,14 +39,10 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             let fps = GlassCapPreferences.recordingFrameRate()
             let captureAudio = GlassCapPreferences.recordsSystemAudio()
             var captureMic = GlassCapPreferences.recordsMicrophone()
+            let micNoiseSuppression = GlassCapPreferences.micNoiseSuppressionEnabled()
             if captureMic {
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
                 if !granted { captureMic = false }
-                if #available(macOS 15.0, *) {
-                    // ScreenCaptureKit microphone capture is available on macOS 15+.
-                } else {
-                    captureMic = false
-                }
             }
             let config = SCStreamConfiguration()
             config.sourceRect = rect
@@ -53,16 +50,11 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             config.height = max(2, Int(pixelSize.height))
             config.pixelFormat = kCVPixelFormatType_32BGRA
             config.showsCursor = !GlassCapPreferences.hidesCursorWhileRecording()
-            config.capturesAudio = captureAudio || captureMic
-            config.sampleRate = 48_000
-            config.channelCount = 2
-            if captureAudio || captureMic {
+            config.capturesAudio = captureAudio
+            if captureAudio {
+                config.sampleRate = 48_000
+                config.channelCount = 2
                 config.excludesCurrentProcessAudio = true
-            }
-            if captureMic {
-                if #available(macOS 15.0, *) {
-                    config.captureMicrophone = true
-                }
             }
             config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
             config.queueDepth = 5
@@ -74,8 +66,42 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
                 videoBitrate: bitrate,
                 fps: fps,
                 systemAudioEnabled: captureAudio,
-                microphoneEnabled: captureMic
+                microphoneEnabled: captureMic,
+                micNoiseSuppressionEnabled: micNoiseSuppression
             )
+
+            // Primary mic path: Apple AVAudioEngine + voice processing (AI noise
+            // suppression + echo cancellation). Falls back to ScreenCaptureKit's
+            // microphone stream if the engine/hardware declines voice processing.
+            let writerRef = writer
+            var micEngine: MicrophoneCaptureEngine?
+            var useSCKMicFallback = false
+            if captureMic {
+                let candidate = MicrophoneCaptureEngine(
+                    noiseSuppressionEnabled: micNoiseSuppression,
+                    queue: writer.queue
+                ) { sample in
+                    try? writerRef.appendAudio(sample, source: .microphone)
+                }
+                do {
+                    try candidate.start()
+                    micEngine = candidate
+                } catch {
+                    useSCKMicFallback = true
+                }
+            }
+            if useSCKMicFallback {
+                if #available(macOS 15.0, *) {
+                    config.captureMicrophone = true
+                    config.capturesAudio = true
+                    config.sampleRate = 48_000
+                    config.channelCount = 2
+                    config.excludesCurrentProcessAudio = true
+                } else {
+                    captureMic = false
+                }
+            }
+
             let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: config, delegate: self)
             self.stream = stream
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: writer.queue)
@@ -83,16 +109,27 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
                 // System audio is optional: keep recording video if audio cannot attach.
                 try? stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: writer.queue)
             }
-            if captureMic {
+            if captureMic && useSCKMicFallback {
                 if #available(macOS 15.0, *) {
                     try? stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: writer.queue)
                 }
             }
-            try await stream.startCapture()
-            if let startFailure { throw startFailure }
+            do {
+                try await stream.startCapture()
+            } catch {
+                micEngine?.stop()
+                throw error
+            }
+            if let startFailure {
+                micEngine?.stop()
+                throw startFailure
+            }
+            self.microphoneEngine = micEngine
         } catch {
             let failedStream = stream
             stream = nil
+            microphoneEngine?.stop()
+            microphoneEngine = nil
             if let failedStream { try? await failedStream.stopCapture() }
             await writer.cancel()
             throw error
@@ -103,6 +140,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         guard let stream else { throw ScreenRecorderError.notRecording }
         // Clear first: an expected stop callback must not start another finalization.
         self.stream = nil
+        microphoneEngine?.stop()
+        microphoneEngine = nil
         do { try await stream.stopCapture() }
         catch { /* An interrupted stream can still have a playable partial recording. */ }
         let url = try await writer.finish()
@@ -113,6 +152,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
         Task { @MainActor in
             guard self.stream === stream else { return }
+            self.microphoneEngine?.stop()
+            self.microphoneEngine = nil
             if self.starting { self.startFailure = error }
             else { self.onRecordingError?(error) }
         }

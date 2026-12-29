@@ -73,6 +73,9 @@ struct RecordCommand: AsyncParsableCommand {
     @Flag(name: .long, help: "Capture microphone audio and mix it with system audio into AAC 48 kHz stereo 192 kbps.")
     var mic: Bool = false
 
+    @Flag(name: .customLong("raw-mic"), help: "Disable microphone noise suppression (Apple voice processing + 80 Hz high-pass/noise gate). Off by default: suppression is ON whenever --mic is used.")
+    var rawMic: Bool = false
+
     @Option(name: .long, help: "Capture frame rate in frames per second (15–60). Defaults to 60.")
     var fps: Int = 60
 
@@ -180,7 +183,14 @@ struct RecordCommand: AsyncParsableCommand {
 
         let session: ScreenCaptureSession
         do {
-            session = try ScreenCaptureSession(outputURL: captureURL, quality: parsedQuality, fps: fps, audioEnabled: audio, micEnabled: mic)
+            session = try ScreenCaptureSession(
+                outputURL: captureURL,
+                quality: parsedQuality,
+                fps: fps,
+                audioEnabled: audio,
+                micEnabled: mic,
+                micNoiseSuppressionEnabled: !rawMic
+            )
         } catch {
             JSONOutput.failure("Could not create the recording writer: \(error.localizedDescription)")
         }
@@ -229,6 +239,7 @@ struct RecordCommand: AsyncParsableCommand {
                     cursor: !noCursor,
                     audio: audio || mic,
                     mic: mic,
+                    mic_noise_suppression: mic && !rawMic,
                     quality: parsedQuality.recordingTier.rawValue
                 ))
             } catch {
@@ -263,6 +274,7 @@ struct RecordCommand: AsyncParsableCommand {
             cursor: !noCursor,
             audio: audio || mic,
             mic: mic,
+            mic_noise_suppression: mic && !rawMic,
             quality: parsedQuality.recordingTier.rawValue
         ))
     }
@@ -306,6 +318,7 @@ struct RecordDirectResponse: Encodable {
     let cursor: Bool
     let audio: Bool
     let mic: Bool
+    let mic_noise_suppression: Bool
     let quality: String
 }
 
@@ -344,6 +357,9 @@ struct RecordStart: AsyncParsableCommand {
 
     @Flag(name: .long, help: "Capture microphone audio and mix it with system audio into AAC 48 kHz stereo 192 kbps.")
     var mic: Bool = false
+
+    @Flag(name: .customLong("raw-mic"), help: "Disable microphone noise suppression (Apple voice processing + 80 Hz high-pass/noise gate). Off by default: suppression is ON whenever --mic is used.")
+    var rawMic: Bool = false
 
     @Option(name: .long, help: "Capture frame rate in frames per second (15–60). Defaults to 60.")
     var fps: Int = 60
@@ -415,6 +431,7 @@ struct RecordStart: AsyncParsableCommand {
         if noCursor { args.append("--no-cursor") }
         if audio { args.append("--audio") }
         if mic { args.append("--mic") }
+        if rawMic { args.append("--raw-mic") }
         if let wid = targetWindowID {
             args += ["--window-id", "\(wid)"]
         } else {
@@ -551,6 +568,9 @@ struct RecordDaemon: AsyncParsableCommand {
     @Flag(name: .long, help: "Capture microphone audio mixed with system audio.")
     var mic: Bool = false
 
+    @Flag(name: .customLong("raw-mic"), help: "Disable microphone noise suppression.")
+    var rawMic: Bool = false
+
     @Option(name: .long, help: "Capture frame rate.")
     var fps: Int = 60
 
@@ -560,7 +580,14 @@ struct RecordDaemon: AsyncParsableCommand {
 
         let session: ScreenCaptureSession
         do {
-            session = try ScreenCaptureSession(outputURL: outputURL, quality: parsedQuality, fps: fps, audioEnabled: audio, micEnabled: mic)
+            session = try ScreenCaptureSession(
+                outputURL: outputURL,
+                quality: parsedQuality,
+                fps: fps,
+                audioEnabled: audio,
+                micEnabled: mic,
+                micNoiseSuppressionEnabled: !rawMic
+            )
         } catch {
             processExit(1)
         }

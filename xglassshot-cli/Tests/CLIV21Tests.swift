@@ -160,7 +160,7 @@ final class CLIStereoMixerTests: XCTestCase {
     func testCLIMixerCombinesSystemAndMicInto48kStereoLPCM() throws {
         let lock = NSLock()
         var outputs: [CMSampleBuffer] = []
-        let mixer = StereoAudioMixer(minimumPTS: .zero, systemEnabled: true, microphoneEnabled: true) { sample in
+        let mixer = StereoAudioMixer(minimumPTS: .zero, systemEnabled: true, microphoneEnabled: true, noiseSuppressionEnabled: false) { sample in
             lock.lock(); outputs.append(sample); lock.unlock()
         }
         for i in 0..<14 {
@@ -196,10 +196,149 @@ final class CLIStereoMixerTests: XCTestCase {
     func testSharedRecordingSourcesMatchApp() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        for name in ["RecordingSpec.swift", "StereoAudioMixer.swift"] {
+        for name in ["RecordingSpec.swift", "StereoAudioMixer.swift", "MicrophoneCaptureEngine.swift"] {
             let app = try Data(contentsOf: repoRoot.appendingPathComponent("XGlassShot/\(name)"))
             let cli = try Data(contentsOf: repoRoot.appendingPathComponent("xglassshot-cli/Sources/Support/\(name)"))
             XCTAssertEqual(app, cli, "\(name) must stay identical between App and CLI.")
         }
+    }
+}
+
+// MARK: - v2.1.1 Apple native mic noise suppression CLI tests
+
+final class CLIV211MicNoiseSuppressionTests: XCTestCase {
+    private func sine(frequency: Double, amplitude: Float, seconds: Double, sampleRate: Double = 48_000) -> [Float] {
+        let count = Int(seconds * sampleRate)
+        return (0..<count).map { index in
+            amplitude * Float(sin(2.0 * Double.pi * frequency * Double(index) / sampleRate))
+        }
+    }
+
+    private func rms(_ samples: [Float]) -> Double {
+        guard !samples.isEmpty else { return 0 }
+        let sum = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
+        return sqrt(sum / Double(samples.count))
+    }
+
+    private func gainDB(input: [Float], output: [Float], skip: Int) -> Double {
+        let inRMS = rms(Array(input.dropFirst(skip)))
+        let outRMS = rms(Array(output.dropFirst(skip)))
+        return 20.0 * log10(max(outRMS, 1e-12) / max(inRMS, 1e-12))
+    }
+
+    func testHighPass80HzAttenuates40HzAndPreserves1kHz() {
+        let rumble = sine(frequency: 40, amplitude: 0.5, seconds: 0.8)
+        var rumbleFilter = BiquadHighPassFilter(cutoffHz: 80, sampleRate: 48_000)
+        let filteredRumble = rumble.map { rumbleFilter.process($0) }
+        XCTAssertLessThanOrEqual(gainDB(input: rumble, output: filteredRumble, skip: 4_800), -12.0)
+
+        let speech = sine(frequency: 1_000, amplitude: 0.5, seconds: 0.5)
+        var speechFilter = BiquadHighPassFilter(cutoffHz: 80, sampleRate: 48_000)
+        let filteredSpeech = speech.map { speechFilter.process($0) }
+        XCTAssertLessThan(abs(gainDB(input: speech, output: filteredSpeech, skip: 4_800)), 1.0)
+    }
+
+    func testSoftNoiseGateAttenuatesRoomFloorAndPassesSpeech() {
+        let quiet = sine(frequency: 1_000, amplitude: Float(pow(10.0, -55.0 / 20.0)), seconds: 0.8)
+        var quietGate = SoftNoiseGate()
+        let quietOutput = quiet.map { quietGate.process($0) }
+        XCTAssertLessThanOrEqual(gainDB(input: quiet, output: quietOutput, skip: 7_200), -15.0)
+
+        let speech = sine(frequency: 1_000, amplitude: Float(pow(10.0, -15.0 / 20.0)), seconds: 0.8)
+        var speechGate = SoftNoiseGate()
+        let speechOutput = speech.map { speechGate.process($0) }
+        XCTAssertLessThan(abs(gainDB(input: speech, output: speechOutput, skip: 7_200)), 0.5)
+    }
+
+    func testSystemAudioRemainsBitCleanWhenMicSuppressionEnabled() throws {
+        let lock = NSLock()
+        var outputs: [CMSampleBuffer] = []
+        let mixer = StereoAudioMixer(
+            minimumPTS: .zero,
+            systemEnabled: true,
+            microphoneEnabled: true,
+            noiseSuppressionEnabled: true
+        ) { sample in
+            lock.lock(); outputs.append(sample); lock.unlock()
+        }
+        for i in 0..<8 {
+            let pts = CMTime(value: CMTimeValue(i * 1024), timescale: 48_000)
+            let sys = try makeStereoFloatBuffer(frames: 1024, pts: pts, amplitude: 0.25)
+            mixer.process(sys, source: .system)
+        }
+        mixer.finish()
+        XCTAssertFalse(outputs.isEmpty)
+        let expected = Int16((0.25 * Float(Int16.max)).rounded())
+        for sample in outputs {
+            let block = try XCTUnwrap(CMSampleBufferGetDataBuffer(sample))
+            let length = CMBlockBufferGetDataLength(block)
+            var pcm = [Int16](repeating: 0, count: length / MemoryLayout<Int16>.size)
+            pcm.withUnsafeMutableBytes { raw in
+                _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: raw.baseAddress!)
+            }
+            XCTAssertFalse(pcm.isEmpty)
+            XCTAssertTrue(pcm.allSatisfy { $0 == expected })
+        }
+    }
+
+    func testRecordFlagsForRawMicOptOutAndCapabilities() throws {
+        let defaultMic = try RecordCommand.parse(["--app", "ReadOwl", "--mic"])
+        XCTAssertTrue(defaultMic.mic)
+        XCTAssertFalse(defaultMic.rawMic, "Noise suppression must be ON by default with --mic.")
+
+        let rawMic = try RecordCommand.parse(["--app", "ReadOwl", "--mic", "--raw-mic"])
+        XCTAssertTrue(rawMic.mic)
+        XCTAssertTrue(rawMic.rawMic)
+
+        let startRaw = try RecordStart.parse(["--mic", "--raw-mic", "--quality", "4k"])
+        XCTAssertTrue(startRaw.mic)
+        XCTAssertTrue(startRaw.rawMic)
+
+        let daemonRaw = try RecordDaemon.parse(["--output", "/tmp/out.mov", "--mic", "--raw-mic"])
+        XCTAssertTrue(daemonRaw.mic)
+        XCTAssertTrue(daemonRaw.rawMic)
+
+        let data = Data(CapabilitiesCommand.jsonString().utf8)
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let commands = try XCTUnwrap(root["commands"] as? [[String: Any]])
+        let record = try XCTUnwrap(commands.first { ($0["name"] as? String) == "record" })
+        let options = Set(try XCTUnwrap(record["options"] as? [String]))
+        XCTAssertTrue(options.contains("--raw-mic"))
+        let results = Set(try XCTUnwrap(record["result"] as? [String]))
+        XCTAssertTrue(results.contains("mic_noise_suppression"))
+        let notes = (root["notes"] as? [String] ?? []).joined(separator: "\n")
+        XCTAssertTrue(notes.contains("voice processing"))
+        XCTAssertTrue(notes.contains("echo cancellation"))
+        XCTAssertTrue(notes.contains("80 Hz"))
+        XCTAssertTrue(notes.contains("--raw-mic"))
+    }
+
+    private func makeStereoFloatBuffer(frames: Int, pts: CMTime, amplitude: Float) throws -> CMSampleBuffer {
+        var asbd = AudioStreamBasicDescription(
+            mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8,
+            mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0
+        )
+        var formatDesc: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd, layoutSize: 0, layout: nil,
+                                       magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &formatDesc)
+        let samples = [Float](repeating: amplitude, count: frames * 2)
+        let byteCount = samples.count * MemoryLayout<Float>.size
+        var block: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: byteCount,
+                                           blockAllocator: kCFAllocatorDefault, customBlockSource: nil, offsetToData: 0,
+                                           dataLength: byteCount, flags: 0, blockBufferOut: &block)
+        let blockBuffer = try XCTUnwrap(block)
+        samples.withUnsafeBytes { raw in
+            _ = CMBlockBufferReplaceDataBytes(with: raw.baseAddress!, blockBuffer: blockBuffer, offsetIntoDestination: 0, dataLength: byteCount)
+        }
+        var sampleBuffer: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: kCFAllocatorDefault, dataBuffer: blockBuffer,
+            formatDescription: try XCTUnwrap(formatDesc), sampleCount: frames,
+            presentationTimeStamp: pts, packetDescriptions: nil, sampleBufferOut: &sampleBuffer
+        )
+        return try XCTUnwrap(sampleBuffer)
     }
 }

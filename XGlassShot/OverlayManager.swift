@@ -163,6 +163,24 @@ final class OverlayManager: ObservableObject {
                 let gifURL = try await StorageManager.shared.saveGIF(from: stagedGIFURL, prefix: prefix)
                 StorageManager.shared.cleanupRecoveryRecording(at: tempURL)
                 ClipboardRegisterManager.shared.copyImage(at: gifURL)
+            } else if GlassCapPreferences.cleanStudioBackdropEnabled() {
+                let stagedURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("lumicat-studio-\(UUID().uuidString).mp4")
+                defer { try? FileManager.default.removeItem(at: stagedURL) }
+                let options = VideoBeautifyOptions(
+                    backdrop: GlassCapPreferences.studioBackdrop(),
+                    aspect: .original,
+                    preset: .master
+                )
+                _ = try await VideoBeautifyExporter.export(input: tempURL, output: stagedURL, options: options)
+                let url = try await StorageManager.shared.saveExportedVideo(
+                    from: stagedURL,
+                    prefix: prefix,
+                    fileExtension: "mp4"
+                )
+                StorageManager.shared.cleanupRecoveryRecording(at: tempURL)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects([url as NSURL])
             } else {
                 let url = try await StorageManager.shared.saveRecording(from: tempURL, prefix: prefix)
                 NSPasteboard.general.clearContents()

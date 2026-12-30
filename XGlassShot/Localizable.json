@@ -274,7 +274,10 @@
     "System Audio": "System Audio",
     "Microphone": "Microphone",
     "Mic noise suppression": "Mic noise suppression",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "Voice processing, echo cancellation & 80 Hz rumble filter"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Voice processing, echo cancellation & 80 Hz rumble filter",
+    "Clean Window + Studio Backdrop": "Clean Window + Studio Backdrop",
+    "Studio Backdrop": "Studio Backdrop",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow."
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -551,7 +554,10 @@
     "System Audio": "系统音频",
     "Microphone": "麦克风",
     "Mic noise suppression": "麦克风降噪",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "语音处理、回声消除与 80 Hz 低频隆隆声过滤"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "语音处理、回声消除与 80 Hz 低频隆隆声过滤",
+    "Clean Window + Studio Backdrop": "纯净窗口 + 影棚背景",
+    "Studio Backdrop": "影棚背景",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "将录制画面合成到纯净影棚背景上，带圆角与柔和阴影。"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -828,7 +834,10 @@
     "System Audio": "システムオーディオ",
     "Microphone": "マイク",
     "Mic noise suppression": "マイクのノイズ抑制",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "ボイスプロセッシング、エコーキャンセル、80 Hz 低音フィルター"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "ボイスプロセッシング、エコーキャンセル、80 Hz 低音フィルター",
+    "Clean Window + Studio Backdrop": "クリーンウィンドウ + スタジオ背景",
+    "Studio Backdrop": "スタジオ背景",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "録画を角丸と柔らかな影付きのクリーンなスタジオ背景に合成します。"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -1105,7 +1114,10 @@
     "System Audio": "Audio del sistema",
     "Microphone": "Micrófono",
     "Mic noise suppression": "Supresión de ruido del micrófono",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "Procesamiento de voz, cancelación de eco y filtro de 80 Hz"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Procesamiento de voz, cancelación de eco y filtro de 80 Hz",
+    "Clean Window + Studio Backdrop": "Ventana limpia + fondo de estudio",
+    "Studio Backdrop": "Fondo de estudio",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compone las grabaciones sobre un fondo de estudio limpio con esquinas redondeadas y una sombra suave."
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1382,7 +1394,10 @@
     "System Audio": "Audio système",
     "Microphone": "Microphone",
     "Mic noise suppression": "Réduction du bruit du micro",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "Traitement vocal, annulation d’écho et filtre 80 Hz"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Traitement vocal, annulation d’écho et filtre 80 Hz",
+    "Clean Window + Studio Backdrop": "Fenêtre nette + arrière-plan studio",
+    "Studio Backdrop": "Arrière-plan studio",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compose les enregistrements sur un arrière-plan studio épuré avec coins arrondis et ombre douce."
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1659,7 +1674,10 @@
     "System Audio": "Systemaudio",
     "Microphone": "Mikrofon",
     "Mic noise suppression": "Mikrofon-Rauschunterdrückung",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "Sprachverarbeitung, Echounterdrückung & 80-Hz-Filter"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Sprachverarbeitung, Echounterdrückung & 80-Hz-Filter",
+    "Clean Window + Studio Backdrop": "Sauberes Fenster + Studio-Hintergrund",
+    "Studio Backdrop": "Studio-Hintergrund",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Komponiert Aufnahmen auf einen sauberen Studio-Hintergrund mit abgerundeten Ecken und weichem Schatten."
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1936,7 +1954,10 @@
     "System Audio": "시스템 오디오",
     "Microphone": "마이크",
     "Mic noise suppression": "마이크 노이즈 억제",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "음성 처리, 에코 제거 및 80Hz 럼블 필터"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "음성 처리, 에코 제거 및 80Hz 럼블 필터",
+    "Clean Window + Studio Backdrop": "깔끔한 창 + 스튜디오 배경",
+    "Studio Backdrop": "스튜디오 배경",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "둥근 모서리와 부드러운 그림자가 있는 깔끔한 스튜디오 배경에 녹화를 합성합니다."
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -2216,7 +2237,10 @@
     "System Audio": "系統音訊",
     "Microphone": "麥克風",
     "Mic noise suppression": "麥克風降噪",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "語音處理、回音消除與 80 Hz 低頻隆隆聲過濾"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "語音處理、回音消除與 80 Hz 低頻隆隆聲過濾",
+    "Clean Window + Studio Backdrop": "純淨視窗 + 攝影棚背景",
+    "Studio Backdrop": "攝影棚背景",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "將錄製畫面合成到純淨攝影棚背景上，帶圓角與柔和陰影。"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -2496,7 +2520,10 @@
     "System Audio": "Audio di sistema",
     "Microphone": "Microfono",
     "Mic noise suppression": "Riduzione del rumore del microfono",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "Elaborazione vocale, cancellazione eco e filtro 80 Hz"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Elaborazione vocale, cancellazione eco e filtro 80 Hz",
+    "Clean Window + Studio Backdrop": "Finestra pulita + sfondo studio",
+    "Studio Backdrop": "Sfondo studio",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compone le registrazioni su uno sfondo studio pulito con angoli arrotondati e ombra morbida."
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2776,6 +2803,9 @@
     "System Audio": "Systeemaudio",
     "Microphone": "Microfoon",
     "Mic noise suppression": "Microfoonruisonderdrukking",
-    "Voice processing, echo cancellation & 80 Hz rumble filter": "Spraakverwerking, echocancellatie en 80Hz-filter"
+    "Voice processing, echo cancellation & 80 Hz rumble filter": "Spraakverwerking, echocancellatie en 80Hz-filter",
+    "Clean Window + Studio Backdrop": "Schoon venster + studiobackground",
+    "Studio Backdrop": "Studiobackground",
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Combineert opnames op een schone studiobackground met afgeronde hoeken en een zachte schaduw."
   }
 }

@@ -155,6 +155,41 @@ nonisolated enum GlassCapPreferences {
         defaults.set(normalizedRecordingFrameRate(value), forKey: recordingFrameRateKey)
     }
 
+    // MARK: - Clean Window + Studio Backdrop (v2.2)
+
+    static let cleanStudioBackdropKey = "recordingCleanStudioBackdrop"
+    static let studioBackdropPresetKey = "recordingStudioBackdropPreset"
+    static let defaultCleanStudioBackdrop = false
+    static let defaultStudioBackdrop: VideoBackdrop = .clean
+    static let studioBackdropPresets: [VideoBackdrop] = [.clean, .aurora, .peach, .obsidian]
+
+    /// When enabled, finished GUI MOV recordings are composited onto LumiCat's
+    /// studio stage (rounded window frame, soft shadow, balanced padding).
+    static func cleanStudioBackdropEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: cleanStudioBackdropKey) != nil else {
+            return defaultCleanStudioBackdrop
+        }
+        return defaults.bool(forKey: cleanStudioBackdropKey)
+    }
+
+    static func setCleanStudioBackdropEnabled(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: cleanStudioBackdropKey)
+    }
+
+    static func studioBackdrop(in defaults: UserDefaults = .standard) -> VideoBackdrop {
+        guard let raw = defaults.string(forKey: studioBackdropPresetKey),
+              let preset = VideoBackdrop(cliValue: raw),
+              studioBackdropPresets.contains(preset) else {
+            return defaultStudioBackdrop
+        }
+        return preset
+    }
+
+    static func setStudioBackdrop(_ preset: VideoBackdrop, in defaults: UserDefaults = .standard) {
+        let normalized = studioBackdropPresets.contains(preset) ? preset : defaultStudioBackdrop
+        defaults.set(normalized.rawValue, forKey: studioBackdropPresetKey)
+    }
+
     static func hasCompletedOnboarding(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: onboardingCompletedKey)
     }

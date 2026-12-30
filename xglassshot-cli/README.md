@@ -149,6 +149,23 @@ lumicat record --app ReadOwl --no-cursor --audio --fps 60 --output /tmp/raw.mov
 
 `record start` / `record stop` also accept `--no-cursor`, `--audio`, `--mic`, `--raw-mic`, `--fps` and `--quality 4k|1080p`.
 
+### v2.2 Single-Window Studio Stage (native ScreenCaptureKit)
+
+`lumicat record --app <nameOrBundleID>` and `--window-id <CGWindowID>` capture exactly one window with `SCContentFilter(desktopIndependentWindow:)`: overlapping windows and desktop clutter never leak, the desktop is not hijacked, and `--no-cursor` sets `SCStreamConfiguration.showsCursor = false`. Frames are written on a constant 60fps grid at true 2x Retina (H.264 High Profile, 4K 24–35 Mbps), `--duration` auto-stops, and faststart MP4 finalization cleans up staging sidecars.
+
+```bash
+# 3s cursor-free Studio Stage recording of QuietFox at 60fps (clean backdrop, auto aspect)
+lumicat record --app QuietFox --backdrop clean --no-cursor --fps 60 --duration 3 --out /tmp/proof.mp4
+
+# Exact window id + dark obsidian stage in 9:16
+lumicat record --window-id 106843 --backdrop obsidian --aspect 9:16 --no-cursor --duration 8 --output /tmp/obsidian.mp4
+
+# Raw single-window capture with no backdrop
+lumicat record --app LumaBar --backdrop none --no-cursor --fps 60 --duration 4 --out /tmp/raw-window.mov
+```
+
+Studio Stage backdrops: `clean`, `aurora`, `peach`, `obsidian` (legacy `ocean`, `midnight`, `slate` also accepted) or `none`. The captured window frame is centered over the stage with rounded corners, a subtle Apple studio drop shadow and balanced padding via the AVFoundation frame compositor. `--aspect` accepts `auto` (default, keeps the window's native pixel size), `16:9`, or `9:16`; `--out` is an alias for `--output`.
+
 Beautify an existing video (trim, studio backdrop, rounded corners, shadow, aspect framing, MP4/GIF):
 
 ```bash
@@ -162,7 +179,7 @@ lumicat beautify-video input.mov --backdrop slate --aspect original \
   --trim-start 0 --trim-end 5 --preset gif --output crisp.gif          # 15fps GIF
 ```
 
-Presets: `master` (high-bitrate H.264 MP4 with faststart), `social` (auto bitrate kept comfortably under 3 MB), `gif` (native ImageIO 15fps GIF). Backdrops: `peach`, `aurora`, `ocean`, `midnight`, `slate`. Aspects: `original`, `16:9` (1920×1080 / 1280×720), `9:16` (1080×1920 / 720×1280). Everything uses pure Apple frameworks (ScreenCaptureKit, AVFoundation, CoreGraphics, ImageIO) and is App Sandbox safe.
+Presets: `master` (high-bitrate H.264 MP4 with faststart), `social` (auto bitrate kept comfortably under 3 MB), `gif` (native ImageIO 15fps GIF). Backdrops: `clean`, `aurora`, `peach`, `obsidian`, plus legacy `ocean`, `midnight`, `slate`. Aspects: `auto`/`original`, `16:9` (1920×1080 / 1280×720), `9:16` (1080×1920 / 720×1280). Everything uses pure Apple frameworks (ScreenCaptureKit, AVFoundation, CoreGraphics, ImageIO) and is App Sandbox safe.
 
 ### Errors
 

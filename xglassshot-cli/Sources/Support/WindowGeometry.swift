@@ -64,6 +64,66 @@ enum WindowMatcher {
     }
 }
 
+/// A window candidate sourced from ScreenCaptureKit (`SCShareableContent`).
+struct ScreenCaptureWindowCandidate: Equatable {
+    let record: WindowRecord
+    let bundleIdentifier: String
+    let layer: Int
+    let order: Int
+    let isOnScreen: Bool
+
+    init(
+        record: WindowRecord,
+        bundleIdentifier: String = "",
+        layer: Int = 0,
+        order: Int = 0,
+        isOnScreen: Bool = true
+    ) {
+        self.record = record
+        self.bundleIdentifier = bundleIdentifier
+        self.layer = layer
+        self.order = order
+        self.isOnScreen = isOnScreen
+    }
+}
+
+/// Pure selection logic for `--app` / `--window-id` single-window recording
+/// backed by `SCShareableContent`. Keeps the choice deterministic and testable.
+enum ScreenCaptureWindowSelector {
+    static func isEligible(_ candidate: ScreenCaptureWindowCandidate) -> Bool {
+        guard candidate.layer == 0, candidate.isOnScreen else { return false }
+        guard candidate.record.width > 0, candidate.record.height > 0 else { return false }
+        guard candidate.record.pid > 0 else { return false }
+        let app = candidate.record.app.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bundle = candidate.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !app.isEmpty || !bundle.isEmpty
+    }
+
+    /// Matches an app by case-insensitive owner-name substring OR bundle
+    /// identifier, then chooses its primary/largest visible normal window
+    /// (ties broken by front-to-back order).
+    static func match(app query: String, in candidates: [ScreenCaptureWindowCandidate]) -> WindowRecord? {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return nil }
+        let matches = candidates.filter { candidate in
+            guard isEligible(candidate) else { return false }
+            let app = candidate.record.app.lowercased()
+            let bundle = candidate.bundleIdentifier.lowercased()
+            return app.contains(needle) || bundle == needle || bundle.contains(needle)
+        }
+        return matches.sorted { lhs, rhs in
+            if lhs.record.area != rhs.record.area { return lhs.record.area > rhs.record.area }
+            return lhs.order < rhs.order
+        }.first?.record
+    }
+
+    static func match(windowID: Int, in candidates: [ScreenCaptureWindowCandidate]) -> WindowRecord? {
+        candidates.filter { isEligible($0) && $0.record.window_id == windowID }
+            .sorted { $0.order < $1.order }
+            .first?.record
+    }
+}
+
 enum CaptureGeometry {
     /// Expand a capture rectangle by `padding` points on every side.
     static func expanded(_ rect: CGRect, padding: CGFloat) -> CGRect {

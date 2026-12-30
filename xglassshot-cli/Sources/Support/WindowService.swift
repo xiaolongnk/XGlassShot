@@ -78,6 +78,48 @@ enum WindowService {
         throw WindowServiceError.appNotFound("")
     }
 
+    /// Resolves `--app` (app name substring or bundle identifier) or
+    /// `--window-id` against ScreenCaptureKit's shareable content, picking the
+    /// target app's primary/largest visible normal window.
+    @available(macOS 14.0, *)
+    static func resolveForScreenCapture(app: String?, windowID: Int?) async throws -> WindowRecord {
+        if app != nil && windowID != nil { throw WindowServiceError.conflictingSelectors }
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let candidates = content.windows.enumerated().map { index, window -> ScreenCaptureWindowCandidate in
+            let frame = window.frame
+            let record = WindowRecord(
+                window_id: Int(window.windowID),
+                app: window.owningApplication?.applicationName ?? "",
+                title: window.title ?? "",
+                x: Int(frame.origin.x.rounded()),
+                y: Int(frame.origin.y.rounded()),
+                width: Int(frame.width.rounded()),
+                height: Int(frame.height.rounded()),
+                pid: Int(window.owningApplication?.processID ?? 0)
+            )
+            return ScreenCaptureWindowCandidate(
+                record: record,
+                bundleIdentifier: window.owningApplication?.bundleIdentifier ?? "",
+                layer: window.windowLayer,
+                order: index,
+                isOnScreen: window.isOnScreen
+            )
+        }
+        if let app {
+            guard let match = ScreenCaptureWindowSelector.match(app: app, in: candidates) else {
+                throw WindowServiceError.appNotFound(app)
+            }
+            return match
+        }
+        if let windowID {
+            guard let match = ScreenCaptureWindowSelector.match(windowID: windowID, in: candidates) else {
+                throw WindowServiceError.windowNotFound(windowID)
+            }
+            return match
+        }
+        throw WindowServiceError.appNotFound("")
+    }
+
     /// Captures a single window at the requested pixels-per-point scale.
     @available(macOS 14.0, *)
     static func captureWindow(_ record: WindowRecord, scale: CGFloat) async throws -> CGImage {

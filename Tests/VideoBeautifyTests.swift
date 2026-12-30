@@ -169,8 +169,10 @@ final class VideoBeautifyMathTests: XCTestCase {
 
     func testParsingHelpersAndFPSNormalization() {
         XCTAssertEqual(VideoBackdrop(cliValue: "PEACH"), .peach)
+        XCTAssertEqual(VideoBackdrop(cliValue: "clean"), .clean)
+        XCTAssertEqual(VideoBackdrop(cliValue: "OBSIDIAN"), .obsidian)
         XCTAssertNil(VideoBackdrop(cliValue: "neon"))
-        XCTAssertEqual(VideoBackdrop.allCases.count, 5)
+        XCTAssertEqual(VideoBackdrop.allCases.count, 7)
 
         XCTAssertEqual(VideoAspect(cliValue: "16:9"), .wide)
         XCTAssertEqual(VideoAspect(cliValue: "9:16"), .vertical)
@@ -216,7 +218,7 @@ final class VideoBeautifyRendererTests: XCTestCase {
         return buffer
     }
 
-    func testAllFiveBackdropsRenderDistinctly() throws {
+    func testAllStudioBackdropsRenderDistinctly() throws {
         var fingerprints: [VideoBackdrop: [UInt8]] = [:]
         for preset in VideoBackdrop.allCases {
             let image = try XCTUnwrap(VideoBackdropRenderer.render(preset: preset, size: CGSize(width: 320, height: 180)))
@@ -226,8 +228,32 @@ final class VideoBeautifyRendererTests: XCTestCase {
             XCTAssertTrue(fingerprint.contains { $0 != 0 })
             fingerprints[preset] = fingerprint
         }
-        XCTAssertEqual(fingerprints.count, 5)
-        XCTAssertEqual(Set(fingerprints.values.map { Data($0) }).count, 5)
+        XCTAssertEqual(fingerprints.count, VideoBackdrop.allCases.count)
+        XCTAssertEqual(VideoBackdrop.allCases.count, 7)
+        XCTAssertEqual(Set(fingerprints.values.map { Data($0) }).count, 7)
+        for required in [VideoBackdrop.clean, .aurora, .peach, .obsidian] {
+            XCTAssertNotNil(fingerprints[required], "Studio Stage preset missing: \(required.rawValue)")
+        }
+    }
+
+    func testCleanStudioBackdropCompositesCenteredWindowWithShadow() throws {
+        let source = makeSyntheticWindow(width: 320, height: 200)
+        let plan = VideoBeautifyMath.plan(sourceSize: CGSize(width: source.width, height: source.height),
+                                          aspect: .original, preset: .master)
+        XCTAssertEqual(plan.outputSize, CGSize(width: 320, height: 200))
+        XCTAssertEqual(plan.windowRect.midX, 160, accuracy: 0.01)
+        XCTAssertEqual(plan.windowRect.midY, 100, accuracy: 0.01)
+        XCTAssertGreaterThan(plan.cornerRadius, 0)
+        XCTAssertGreaterThan(plan.shadowBlur, 0)
+        XCTAssertLessThan(plan.shadowOffset.height, 0)
+        XCTAssertGreaterThan(plan.padding, 0)
+        XCTAssertGreaterThanOrEqual(plan.windowRect.minX, plan.padding - 0.001)
+        XCTAssertGreaterThanOrEqual(plan.windowRect.minY, plan.padding - 0.001)
+
+        let backdrop = try XCTUnwrap(VideoBackdropRenderer.render(preset: .clean, size: plan.outputSize))
+        let composed = try XCTUnwrap(VideoFrameCompositor.compose(source: source, backdrop: backdrop, plan: plan))
+        XCTAssertEqual(composed.width, Int(plan.outputSize.width))
+        XCTAssertEqual(composed.height, Int(plan.outputSize.height))
     }
 
     func testCompositorDrawsBackdropAndWindowIntoOutputSize() throws {
@@ -503,5 +529,26 @@ final class StudioRecordingPreferenceTests: XCTestCase {
         GlassCapPreferences.setRecordingFrameRate(144, in: defaults)
         XCTAssertEqual(GlassCapPreferences.recordingFrameRate(in: defaults), 60)
         XCTAssertEqual(GlassCapPreferences.normalizedRecordingFrameRate(15), 60)
+    }
+
+    func testCleanStudioBackdropPreferencesDefaultAndPersist() throws {
+        let suiteName = "StudioBackdropTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertFalse(GlassCapPreferences.cleanStudioBackdropEnabled(in: defaults))
+        XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .clean)
+        XCTAssertEqual(GlassCapPreferences.studioBackdropPresets, [.clean, .aurora, .peach, .obsidian])
+
+        GlassCapPreferences.setCleanStudioBackdropEnabled(true, in: defaults)
+        GlassCapPreferences.setStudioBackdrop(.obsidian, in: defaults)
+        XCTAssertTrue(GlassCapPreferences.cleanStudioBackdropEnabled(in: defaults))
+        XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .obsidian)
+
+        // Unsupported or legacy values fall back to the clean studio stage.
+        defaults.set("ocean", forKey: GlassCapPreferences.studioBackdropPresetKey)
+        XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .clean)
+        defaults.set("not-a-backdrop", forKey: GlassCapPreferences.studioBackdropPresetKey)
+        XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .clean)
     }
 }

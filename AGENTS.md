@@ -26,5 +26,6 @@ xglassshot ocr styled.png
 - Successful capture commands print JSON on stdout and exit 0; runtime capture failures print `{"error":"..."}` and exit 1. ArgumentParser syntax errors are on stderr. Always check the exit status before consuming `path`.
 - Screen capture requires Screen Recording permission for the calling terminal. The CLI never opens a save panel. `capabilities` and `--help` do not require capture permission.
 - `record start` supports the same destination flags. Pair it with `record stop`; stop validates playable media before returning success. Do not stop a recording you did not start.
+- Single-window Studio Stage recording (v2.2): `xglassshot record --app QuietFox --backdrop clean --no-cursor --fps 60 --duration 3 --out proof.mp4`. `--app` matches app name or bundle ID's largest visible window via ScreenCaptureKit (`desktopIndependentWindow`); `--backdrop` accepts `clean|aurora|peach|obsidian|none`; `--aspect` accepts `auto|16:9|9:16`; `--out` aliases `--output`. GUI Settings > Capture exposes the matching "Clean Window + Studio Backdrop" toggle.
 
 Build with `swift build --package-path xglassshot-cli -c release`. `bash xglassshot-cli/install.sh` installs into `~/.local/bin`; an optional directory argument changes that location. See [xglassshot-cli/README.md](xglassshot-cli/README.md) for response examples and hardware verification.

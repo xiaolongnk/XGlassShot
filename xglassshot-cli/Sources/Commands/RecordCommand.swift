@@ -49,7 +49,7 @@ struct RecordCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Capture region as x,y,w,h in integer points (top-left origin). Defaults to full screen.")
     var region: String?
 
-    @Option(name: .long, help: "Record a visible normal app window matched by case-insensitive owner name substring.")
+    @Option(name: .long, help: "Record a single visible app window via ScreenCaptureKit: app name substring (e.g. QuietFox, LumaBar, HappyDiary) or bundle identifier. Chooses the largest visible window.")
     var app: String?
 
     @Option(name: .long, help: "Record an exact visible window by its window_id (see `xglassshot windows`).")
@@ -79,16 +79,16 @@ struct RecordCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Capture frame rate in frames per second (15–60). Defaults to 60.")
     var fps: Int = 60
 
-    @Option(name: .long, help: "Composite onto a studio backdrop after recording: peach, aurora, ocean, midnight, slate.")
+    @Option(name: .long, help: "Studio Stage backdrop: clean, aurora, peach, obsidian (or legacy ocean, midnight, slate), or none for the raw single-window capture.")
     var backdrop: String?
 
-    @Option(name: .long, help: "Output aspect ratio for beautify: original, 16:9, or 9:16. Defaults to original.")
+    @Option(name: .long, help: "Output aspect ratio for Studio Stage framing: auto, 16:9, or 9:16. Defaults to auto (original).")
     var aspect: String = "original"
 
     @Option(name: .long, help: "Output preset: master (high bitrate MP4), social (< 3 MB MP4), or gif. Defaults to master.")
     var preset: String = "master"
 
-    @Option(name: .long, help: "Output file path. Defaults to ~/Movies/XGlassShot/lumicat-<timestamp>.<ext>.")
+    @Option(name: [.long, .customLong("out")], help: "Output file path (--out is an alias). Defaults to ~/Movies/XGlassShot/lumicat-<timestamp>.<ext>.")
     var output: String?
 
     @Option(name: .long, help: "Destination directory for a unique automatic filename. Cannot be combined with --output.")
@@ -124,18 +124,19 @@ struct RecordCommand: AsyncParsableCommand {
 
         var parsedBackdrop: VideoBackdrop?
         if let backdrop {
-            guard let b = VideoBackdrop(cliValue: backdrop) else {
-                let names = VideoBackdrop.allCases.map(\.rawValue).joined(separator: ", ")
-                JSONOutput.failure("Invalid --backdrop '\(backdrop)'. Use one of: \(names).")
+            guard let selection = RecordBackdropSelection(cliValue: backdrop) else {
+                JSONOutput.failure("Invalid --backdrop '\(backdrop)'. Use one of: \(RecordBackdropSelection.acceptedNames).")
             }
-            parsedBackdrop = b
+            parsedBackdrop = selection.studioBackdrop
         }
         guard let parsedAspect = VideoAspect(cliValue: aspect) else {
-            JSONOutput.failure("Invalid --aspect. Expected original, 16:9, or 9:16.")
+            JSONOutput.failure("Invalid --aspect. Expected auto, 16:9, or 9:16.")
         }
         guard let parsedPreset = VideoExportPreset(cliValue: preset) else {
             JSONOutput.failure("Invalid --preset. Expected master, social, or gif.")
         }
+
+        PermissionCheck.requireScreenRecording()
 
         var targetScreen = screen
         var effectiveRegion = region
@@ -143,7 +144,7 @@ struct RecordCommand: AsyncParsableCommand {
 
         if app != nil || windowId != nil {
             if region != nil { JSONOutput.failure("Do not combine --app/--window-id with --region.") }
-            let window = try WindowService.resolve(app: app, windowID: windowId)
+            let window = try await WindowService.resolveForScreenCapture(app: app, windowID: windowId)
             if padding == 0 {
                 targetWindowID = window.window_id
             } else {
@@ -162,18 +163,15 @@ struct RecordCommand: AsyncParsableCommand {
 
         // Resolve output path and final extension.
         var outputURL = try CaptureDestination.resolve(output: output, directory: directory, prefix: prefix, recording: true)
-        if let parsedBackdrop {
+        if parsedBackdrop != nil {
             let ext = parsedPreset.preferredExtension
             if output == nil || outputURL.pathExtension.lowercased() != ext {
                 outputURL = outputURL.deletingPathExtension().appendingPathExtension(ext)
             }
-            _ = parsedBackdrop
         }
         guard !FileManager.default.fileExists(atPath: outputURL.path) else {
             JSONOutput.failure("Output already exists. No recording was started.")
         }
-
-        PermissionCheck.requireScreenRecording()
 
         let beautifying = parsedBackdrop != nil
         let captureURL = beautifying
@@ -223,6 +221,7 @@ struct RecordCommand: AsyncParsableCommand {
             do {
                 let result = try await VideoBeautifyExporter.export(input: captureURL, output: outputURL, options: options)
                 try? FileManager.default.removeItem(at: captureURL)
+                RecordingFileHygiene.cleanupFaststartSidecars(for: captureURL)
                 JSONOutput.success(RecordDirectResponse(
                     status: "recorded",
                     output: outputURL.path,
@@ -244,12 +243,16 @@ struct RecordCommand: AsyncParsableCommand {
                 ))
             } catch {
                 try? FileManager.default.removeItem(at: captureURL)
+                RecordingFileHygiene.cleanupFaststartSidecars(for: captureURL)
                 try? FileManager.default.removeItem(at: outputURL)
                 JSONOutput.failure(error.localizedDescription)
             }
         }
 
-        try? FileManager.default.removeItem(at: captureURL)
+        if beautifying {
+            try? FileManager.default.removeItem(at: captureURL)
+            RecordingFileHygiene.cleanupFaststartSidecars(for: captureURL)
+        }
         let asset = AVURLAsset(url: outputURL)
         let videoTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []
         guard let track = videoTracks.first,
@@ -337,7 +340,7 @@ struct RecordStart: AsyncParsableCommand {
     @Option(name: .long, help: "Capture region as x,y,w,h in integer points (top-left origin). Defaults to full screen.")
     var region: String?
 
-    @Option(name: .long, help: "Record a visible normal app window matched by case-insensitive owner name substring.")
+    @Option(name: .long, help: "Record a single visible app window via ScreenCaptureKit: app name substring (e.g. QuietFox, LumaBar, HappyDiary) or bundle identifier. Chooses the largest visible window.")
     var app: String?
 
     @Option(name: .long, help: "Record an exact visible window by its window_id (see `xglassshot windows`).")
@@ -404,7 +407,7 @@ struct RecordStart: AsyncParsableCommand {
 
         if app != nil || windowId != nil {
             if region != nil { JSONOutput.failure("Do not combine --app/--window-id with --region.") }
-            let window = try WindowService.resolve(app: app, windowID: windowId)
+            let window = try await WindowService.resolveForScreenCapture(app: app, windowID: windowId)
             if padding == 0 {
                 targetWindowID = window.window_id
             } else {

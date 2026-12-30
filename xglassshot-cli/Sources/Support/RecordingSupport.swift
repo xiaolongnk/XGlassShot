@@ -3,6 +3,62 @@ import AVFoundation
 import Foundation
 import ScreenCaptureKit
 
+// MARK: - Recording file hygiene
+
+nonisolated enum RecordingFileHygiene {
+    /// AVAssetWriter's faststart optimization can leave hidden `.<name>.sb-*`
+    /// sidecars next to the target. Remove them once finalization completes so
+    /// only the real recording remains in the user's folder.
+    static func cleanupFaststartSidecars(for url: URL) {
+        let directory = url.deletingLastPathComponent()
+        let prefix = url.lastPathComponent + "."
+        guard let items = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
+            return
+        }
+        for item in items {
+            let name = item.lastPathComponent
+            if name.hasPrefix(prefix) && (name.contains(".sb-") || name.hasPrefix(".")) {
+                try? FileManager.default.removeItem(at: item)
+            }
+        }
+    }
+}
+
+// MARK: - Record backdrop selection (v2.2 Studio Stage)
+
+/// CLI-facing backdrop choice for `xglassshot record`.
+/// `none` keeps the raw single-window capture; every other value composites
+/// the window centered over LumiCat's studio stage.
+nonisolated enum RecordBackdropSelection: Equatable, Sendable {
+    case none
+    case studio(VideoBackdrop)
+
+    static let studioPresets: [VideoBackdrop] = [.clean, .aurora, .peach, .obsidian]
+
+    init?(cliValue: String) {
+        let normalized = cliValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch normalized {
+        case "none", "off", "raw":
+            self = .none
+        default:
+            guard let preset = VideoBackdrop(cliValue: normalized) else { return nil }
+            self = .studio(preset)
+        }
+    }
+
+    var studioBackdrop: VideoBackdrop? {
+        switch self {
+        case .none: return nil
+        case .studio(let preset): return preset
+        }
+    }
+
+    static var acceptedNames: String {
+        let presets = studioPresets.map(\.rawValue).joined(separator: ", ")
+        return "\(presets), none"
+    }
+}
+
 // MARK: - Shared capture target resolution
 
 enum CaptureTargetError: LocalizedError {
@@ -216,6 +272,11 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
     private var sessionStartTime: CMTime?
     private var lastVideoTime: CMTime?
     private var finished = false
+    private let frameInterval: CMTime
+    private var lastSourceSample: CMSampleBuffer?
+    private var nextGridIndex = 1
+    private var firstFrameWallTime: Date?
+    private var lastSourceOffset: TimeInterval = 0
 
     init(
         outputURL: URL,
@@ -232,6 +293,7 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
         self.micEnabled = micEnabled
         self.micNoiseSuppressionEnabled = micNoiseSuppressionEnabled
         self.fileType = outputURL.pathExtension.lowercased() == "mp4" ? .mp4 : .mov
+        self.frameInterval = CMTime(value: 1, timescale: CMTimeScale(self.fps))
         super.init()
         do {
             let writer = try AVAssetWriter(outputURL: outputURL, fileType: fileType)
@@ -319,6 +381,7 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
                     continuation.resume()
                     return
                 }
+                self.flushConstantFrameRateVideo()
                 self.finished = true
                 guard writer.status == .writing else {
                     if writer.status == .unknown { writer.cancelWriting() }
@@ -330,6 +393,7 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
                 self.audioInput?.markAsFinished()
                 writer.finishWriting {
                     self.writerQueue.async {
+                        RecordingFileHygiene.cleanupFaststartSidecars(for: self.outputURL)
                         continuation.resume()
                     }
                 }
@@ -384,9 +448,14 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
               let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         _ = imageBuffer
         if let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-           let status = attachments.first?[.status] as? Int,
-           SCFrameStatus(rawValue: status) != .complete {
-            return
+           let rawStatus = attachments.first?[.status] as? Int,
+           let status = SCFrameStatus(rawValue: rawStatus) {
+            // `.idle` frames still carry the last valid window image; keeping
+            // them preserves constant 60fps cadence for static windows.
+            guard status == .complete || status == .idle else { return }
+            if status == .idle, CMSampleBufferGetImageBuffer(sampleBuffer) == nil {
+                return
+            }
         }
         let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         guard let writer = assetWriter else { return }
@@ -399,14 +468,89 @@ final class ScreenCaptureSession: NSObject, SCStreamOutput, SCStreamDelegate, @u
             writer.startSession(atSourceTime: timestamp)
             sessionStartTime = timestamp
         }
-        guard writer.status == .writing, let input = videoInput, input.isReadyForMoreMediaData else { return }
-        if input.append(sampleBuffer) {
+        guard writer.status == .writing, let start = sessionStartTime else { return }
+        let rawOffset = CMTimeGetSeconds(CMTimeSubtract(timestamp, start))
+        guard rawOffset.isFinite, rawOffset >= 0 else { return }
+
+        if firstFrameWallTime == nil {
+            firstFrameWallTime = Date()
+        }
+        let interval = CMTimeGetSeconds(frameInterval)
+
+        if let previous = lastSourceSample {
+            // ScreenCaptureKit can deliver frames at a display-dependent
+            // cadence (e.g. ~37.5fps on a 75Hz panel). Re-time onto a constant
+            // fps grid so the recording is truly 60fps even for static windows.
+            while Double(nextGridIndex) * interval + 0.001 < rawOffset {
+                let slotPTS = CMTimeAdd(start, CMTime(seconds: Double(nextGridIndex) * interval,
+                                                      preferredTimescale: 600))
+                if appendRetimedVideo(previous, at: slotPTS) {
+                    lastVideoTime = slotPTS
+                    let duration = CMTimeGetSeconds(CMTimeSubtract(slotPTS, start))
+                    if duration.isFinite && duration >= 0 { recordedDuration = duration }
+                }
+                nextGridIndex += 1
+            }
+        } else if appendVideoSample(sampleBuffer) {
             lastVideoTime = timestamp
-            if let start = sessionStartTime {
-                let duration = CMTimeGetSeconds(CMTimeSubtract(timestamp, start))
+            recordedDuration = 0
+        }
+        lastSourceSample = sampleBuffer
+        lastSourceOffset = max(lastSourceOffset, rawOffset)
+    }
+
+    /// Flushes the final pending frame across every remaining 1/fps grid slot
+    /// up to the observed capture duration, producing a constant-rate movie.
+    private func flushConstantFrameRateVideo() {
+        guard let writer = assetWriter, writer.status == .writing,
+              let start = sessionStartTime, let last = lastSourceSample else { return }
+        let interval = CMTimeGetSeconds(frameInterval)
+        let elapsed = max(lastSourceOffset + interval,
+                          Date().timeIntervalSince(firstFrameWallTime ?? Date()))
+        var slot = nextGridIndex
+        while Double(slot) * interval < elapsed {
+            let slotPTS = CMTimeAdd(start, CMTime(seconds: Double(slot) * interval,
+                                                  preferredTimescale: 600))
+            if appendRetimedVideo(last, at: slotPTS) {
+                lastVideoTime = slotPTS
+                let duration = CMTimeGetSeconds(CMTimeSubtract(slotPTS, start))
                 if duration.isFinite && duration >= 0 { recordedDuration = duration }
             }
+            slot += 1
         }
+        nextGridIndex = slot
+    }
+
+    private func appendRetimedVideo(_ source: CMSampleBuffer, at pts: CMTime) -> Bool {
+        guard let imageBuffer = CMSampleBufferGetImageBuffer(source),
+              let format = CMSampleBufferGetFormatDescription(source) else { return false }
+        var timing = CMSampleTimingInfo(
+            duration: frameInterval,
+            presentationTimeStamp: pts,
+            decodeTimeStamp: .invalid
+        )
+        var retimed: CMSampleBuffer?
+        let status = CMSampleBufferCreateReadyWithImageBuffer(
+            allocator: kCFAllocatorDefault,
+            imageBuffer: imageBuffer,
+            formatDescription: format,
+            sampleTiming: &timing,
+            sampleBufferOut: &retimed
+        )
+        guard status == noErr, let retimed else { return false }
+        return appendVideoSample(retimed)
+    }
+
+    private func appendVideoSample(_ sample: CMSampleBuffer) -> Bool {
+        guard let writer = assetWriter, writer.status == .writing,
+              let input = videoInput else { return false }
+        var spins = 0
+        while !input.isReadyForMoreMediaData && writer.status == .writing && spins < 80 {
+            Thread.sleep(forTimeInterval: 0.001)
+            spins += 1
+        }
+        guard input.isReadyForMoreMediaData else { return false }
+        return input.append(sample)
     }
 
     private func handleAudio(_ sampleBuffer: CMSampleBuffer, source: AudioSampleSource) {

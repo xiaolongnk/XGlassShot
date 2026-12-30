@@ -14,6 +14,8 @@ struct SettingsDock: View {
     @AppStorage(GlassCapPreferences.recordMicrophoneKey) private var recordMicrophone = GlassCapPreferences.defaultRecordMicrophone
     @AppStorage(GlassCapPreferences.micNoiseSuppressionKey) private var micNoiseSuppression = GlassCapPreferences.defaultMicNoiseSuppression
     @AppStorage(GlassCapPreferences.recordingFrameRateKey) private var recordingFrameRate = GlassCapPreferences.defaultRecordingFrameRate
+    @AppStorage(GlassCapPreferences.cleanStudioBackdropKey) private var cleanStudioBackdrop = GlassCapPreferences.defaultCleanStudioBackdrop
+    @AppStorage(GlassCapPreferences.studioBackdropPresetKey) private var studioBackdropPreset = GlassCapPreferences.defaultStudioBackdrop.rawValue
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -321,6 +323,24 @@ struct SettingsDock: View {
             SettingsRow("Hide cursor while recording".localized) {
                 Toggle("Hide cursor while recording".localized, isOn: $hideCursorWhileRecording)
                     .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
+            }
+            Divider()
+            SettingsRow("Clean Window + Studio Backdrop".localized) {
+                Toggle("Clean Window + Studio Backdrop".localized, isOn: $cleanStudioBackdrop)
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
+                    .help("Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.".localized)
+            }
+            if cleanStudioBackdrop {
+                SettingsRow("Studio Backdrop".localized) {
+                    Picker("Studio Backdrop".localized, selection: $studioBackdropPreset) {
+                        ForEach(GlassCapPreferences.studioBackdropPresets, id: \.self) { preset in
+                            Text(preset.title).tag(preset.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .tint(palette.accent)
+                }
             }
             Divider()
             SettingsRow("Record system audio".localized) {

@@ -8,8 +8,10 @@ import UniformTypeIdentifiers
 // MARK: - Shared models
 
 nonisolated enum VideoBackdrop: String, CaseIterable, Codable, Sendable {
-    case peach
+    case clean
     case aurora
+    case peach
+    case obsidian
     case ocean
     case midnight
     case slate
@@ -20,8 +22,10 @@ nonisolated enum VideoBackdrop: String, CaseIterable, Codable, Sendable {
 
     var title: String {
         switch self {
-        case .peach: return "Peach"
+        case .clean: return "Clean"
         case .aurora: return "Aurora"
+        case .peach: return "Peach"
+        case .obsidian: return "Obsidian"
         case .ocean: return "Ocean"
         case .midnight: return "Midnight"
         case .slate: return "Slate"
@@ -31,8 +35,10 @@ nonisolated enum VideoBackdrop: String, CaseIterable, Codable, Sendable {
     /// Representative gradient stops (hex) used by compact studio swatches in the App UI.
     var swatchHexColors: [UInt32] {
         switch self {
-        case .peach: return [0xFFF6EC, 0xFFD8BE, 0xFFB39B]
+        case .clean: return [0xFFFFFF, 0xF4F5F9, 0xE6E9F0]
         case .aurora: return [0xBFD4FF, 0xD9C8FF, 0xFFD9D2]
+        case .peach: return [0xFFF6EC, 0xFFD8BE, 0xFFB39B]
+        case .obsidian: return [0x050507, 0x0C0D12, 0x171A22]
         case .ocean: return [0x06173F, 0x0A3A86, 0x0E7490]
         case .midnight: return [0x05060B, 0x0C0E20, 0x151533]
         case .slate: return [0xF7F8FA, 0xEAEDF1, 0xD8DEE5]
@@ -427,6 +433,18 @@ nonisolated enum VideoBackdropRenderer {
 
     private static func palette(for preset: VideoBackdrop) -> Palette {
         switch preset {
+        case .clean:
+            // Minimal crisp studio pearl — clean product-demo stage.
+            return Palette(
+                base: [RGB(0xFFFFFF), RGB(0xF4F5F9), RGB(0xE6E9F0)],
+                baseLocations: [0.0, 0.55, 1.0],
+                orbs: [
+                    Orb(center: CGPoint(x: 0.50, y: 0.86), radius: 0.86, color: RGB(0xFFFFFF), alpha: 0.95, screen: false),
+                    Orb(center: CGPoint(x: 0.12, y: 0.16), radius: 0.70, color: RGB(0xD8E2F2), alpha: 0.55, screen: false),
+                    Orb(center: CGPoint(x: 0.88, y: 0.24), radius: 0.65, color: RGB(0xECE6FF), alpha: 0.45, screen: false),
+                    Orb(center: CGPoint(x: 0.75, y: 0.95), radius: 0.50, color: RGB(0xF9F2EA), alpha: 0.50, screen: false)
+                ],
+                vignetteAlpha: 0.05)
         case .peach:
             return Palette(
                 base: [RGB(0xFFF6EC), RGB(0xFFD8BE), RGB(0xFFB39B)],
@@ -461,6 +479,18 @@ nonisolated enum VideoBackdropRenderer {
                     Orb(center: CGPoint(x: 0.08, y: 0.14), radius: 0.55, color: RGB(0x14B8A6), alpha: 0.40, screen: true)
                 ],
                 vignetteAlpha: 0.30)
+        case .obsidian:
+            // Deep neutral obsidian with cold steel rim light.
+            return Palette(
+                base: [RGB(0x050507), RGB(0x0C0D12), RGB(0x171A22)],
+                baseLocations: [0.0, 0.50, 1.0],
+                orbs: [
+                    Orb(center: CGPoint(x: 0.20, y: 0.80), radius: 0.74, color: RGB(0x4B5563), alpha: 0.55, screen: true),
+                    Orb(center: CGPoint(x: 0.84, y: 0.22), radius: 0.78, color: RGB(0x1E3A5F), alpha: 0.45, screen: true),
+                    Orb(center: CGPoint(x: 0.58, y: 0.94), radius: 0.52, color: RGB(0x64748B), alpha: 0.30, screen: true),
+                    Orb(center: CGPoint(x: 0.10, y: 0.08), radius: 0.48, color: RGB(0x0F172A), alpha: 0.40, screen: true)
+                ],
+                vignetteAlpha: 0.42)
         case .midnight:
             return Palette(
                 base: [RGB(0x05060B), RGB(0x0C0E20), RGB(0x151533)],

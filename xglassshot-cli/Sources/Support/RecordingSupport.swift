@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Foundation
+import ImageIO
 import ScreenCaptureKit
 
 // MARK: - Recording file hygiene
@@ -33,7 +34,7 @@ nonisolated enum RecordBackdropSelection: Equatable, Sendable {
     case none
     case studio(VideoBackdrop)
 
-    static let studioPresets: [VideoBackdrop] = [.clean, .aurora, .peach, .obsidian]
+    static let studioPresets: [VideoBackdrop] = VideoBackdrop.allCases
 
     init?(cliValue: String) {
         let normalized = cliValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -56,6 +57,60 @@ nonisolated enum RecordBackdropSelection: Equatable, Sendable {
     static var acceptedNames: String {
         let presets = studioPresets.map(\.rawValue).joined(separator: ", ")
         return "\(presets), none"
+    }
+}
+
+// MARK: - Custom backdrop image (v2.2.1 Studio Stage wallpaper)
+
+/// Validated `--backdrop-image` / `--backdrop-blur` options for `xglassshot record`.
+nonisolated struct RecordBackdropImage: Equatable, Sendable {
+    let url: URL
+    let blurRadius: Double
+
+    static let blurRange: ClosedRange<Double> = 0...40
+}
+
+nonisolated enum RecordBackdropImageError: LocalizedError, Equatable {
+    case emptyPath
+    case notFound(String)
+    case unreadable(String)
+    case invalidBlur(Double)
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyPath:
+            return "Invalid --backdrop-image. Expected a non-empty image path."
+        case .notFound(let path):
+            return "Backdrop image not found: \(path). Provide a readable PNG, JPEG, HEIC, or WebP image."
+        case .unreadable(let path):
+            return "Could not read backdrop image: \(path). Provide a readable PNG, JPEG, HEIC, or WebP image."
+        case .invalidBlur(let value):
+            return "Invalid --backdrop-blur \(value). Expected a number between 0 and 40."
+        }
+    }
+}
+
+/// Fail-closed validation for custom backdrop wallpapers before a recording starts.
+nonisolated enum RecordBackdropImageResolver {
+    static func resolve(path: String, blurRadius: Double) throws -> RecordBackdropImage {
+        guard blurRadius.isFinite, blurRadius >= RecordBackdropImage.blurRange.lowerBound,
+              blurRadius <= RecordBackdropImage.blurRange.upperBound else {
+            throw RecordBackdropImageError.invalidBlur(blurRadius)
+        }
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw RecordBackdropImageError.emptyPath }
+        let expanded = (trimmed as NSString).expandingTildeInPath
+        let url = URL(fileURLWithPath: expanded)
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: url.path) else {
+            throw RecordBackdropImageError.notFound(url.path)
+        }
+        guard fileManager.isReadableFile(atPath: url.path),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetCount(source) > 0 else {
+            throw RecordBackdropImageError.unreadable(url.path)
+        }
+        return RecordBackdropImage(url: url, blurRadius: blurRadius)
     }
 }
 

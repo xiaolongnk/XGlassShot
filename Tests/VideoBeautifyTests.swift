@@ -171,8 +171,22 @@ final class VideoBeautifyMathTests: XCTestCase {
         XCTAssertEqual(VideoBackdrop(cliValue: "PEACH"), .peach)
         XCTAssertEqual(VideoBackdrop(cliValue: "clean"), .clean)
         XCTAssertEqual(VideoBackdrop(cliValue: "OBSIDIAN"), .obsidian)
+        XCTAssertEqual(VideoBackdrop(cliValue: "sunset"), .sunset)
+        XCTAssertEqual(VideoBackdrop(cliValue: "sage"), .sage)
+        XCTAssertEqual(VideoBackdrop(cliValue: "lavender"), .lavender)
+        XCTAssertEqual(VideoBackdrop(cliValue: "cream"), .cream)
+        XCTAssertEqual(VideoBackdrop(cliValue: "mesh-indigo"), .meshIndigo)
+        XCTAssertEqual(VideoBackdrop(cliValue: "mesh_indigo"), .meshIndigo)
+        XCTAssertEqual(VideoBackdrop(cliValue: "MESHINDIGO"), .meshIndigo)
         XCTAssertNil(VideoBackdrop(cliValue: "neon"))
-        XCTAssertEqual(VideoBackdrop.allCases.count, 7)
+        XCTAssertEqual(VideoBackdrop.allCases.count, 12)
+        XCTAssertEqual(VideoBackdrop.allCases.map(\.rawValue), [
+            "clean", "aurora", "peach", "obsidian", "ocean", "midnight", "slate",
+            "sunset", "sage", "lavender", "cream", "mesh-indigo"
+        ])
+        for preset in VideoBackdrop.allCases {
+            XCTAssertGreaterThanOrEqual(preset.swatchHexColors.count, 3, "swatch stops missing for \(preset.rawValue)")
+        }
 
         XCTAssertEqual(VideoAspect(cliValue: "16:9"), .wide)
         XCTAssertEqual(VideoAspect(cliValue: "9:16"), .vertical)
@@ -229,11 +243,142 @@ final class VideoBeautifyRendererTests: XCTestCase {
             fingerprints[preset] = fingerprint
         }
         XCTAssertEqual(fingerprints.count, VideoBackdrop.allCases.count)
-        XCTAssertEqual(VideoBackdrop.allCases.count, 7)
-        XCTAssertEqual(Set(fingerprints.values.map { Data($0) }).count, 7)
-        for required in [VideoBackdrop.clean, .aurora, .peach, .obsidian] {
+        XCTAssertEqual(VideoBackdrop.allCases.count, 12)
+        XCTAssertEqual(Set(fingerprints.values.map { Data($0) }).count, 12)
+        for required in VideoBackdrop.allCases {
             XCTAssertNotNil(fingerprints[required], "Studio Stage preset missing: \(required.rawValue)")
         }
+    }
+
+    // MARK: - Custom image wallpaper
+
+    private func writeTestPNG(
+        to url: URL,
+        width: Int,
+        height: Int,
+        draw: (CGContext, CGFloat, CGFloat) -> Void
+    ) throws {
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: VideoBackdropRenderer.colorSpace,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            throw NSError(domain: "VideoBeautifyTests", code: 10)
+        }
+        draw(ctx, CGFloat(width), CGFloat(height))
+        let image = try XCTUnwrap(ctx.makeImage())
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+    }
+
+    private func pixelRGBA(in image: CGImage, x: Int, y: Int) -> [UInt8] {
+        var buffer = [UInt8](repeating: 0, count: 4)
+        buffer.withUnsafeMutableBytes { raw in
+            if let ctx = CGContext(data: raw.baseAddress, width: 1, height: 1,
+                                   bitsPerComponent: 8, bytesPerRow: 4,
+                                   space: VideoBackdropRenderer.colorSpace,
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.draw(image, in: CGRect(x: -x, y: -(image.height - 1 - y),
+                                           width: image.width, height: image.height))
+            }
+        }
+        return buffer
+    }
+
+    private func makeTriColorPNG(at url: URL) throws {
+        try writeTestPNG(to: url, width: 300, height: 100) { ctx, w, h in
+            ctx.setFillColor(CGColor(colorSpace: VideoBackdropRenderer.colorSpace,
+                                     components: [0.9, 0.1, 0.1, 1])!)
+            ctx.fill(CGRect(x: 0, y: 0, width: w / 3, height: h))
+            ctx.setFillColor(CGColor(colorSpace: VideoBackdropRenderer.colorSpace,
+                                     components: [0.1, 0.75, 0.25, 1])!)
+            ctx.fill(CGRect(x: w / 3, y: 0, width: w / 3, height: h))
+            ctx.setFillColor(CGColor(colorSpace: VideoBackdropRenderer.colorSpace,
+                                     components: [0.1, 0.2, 0.9, 1])!)
+            ctx.fill(CGRect(x: 2 * w / 3, y: 0, width: w / 3, height: h))
+        }
+    }
+
+    func testCustomBackdropImageAspectFillsCoverAndCenters() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let png = dir.appendingPathComponent("tricolor.png")
+        try makeTriColorPNG(at: png)
+
+        // Wide 3:1 image rendered as a square: cover uses the center third (green).
+        let rendered = try VideoBackdropRenderer.renderCustomImage(at: png, blurRadius: 0,
+                                                                   size: CGSize(width: 120, height: 120))
+        XCTAssertEqual(rendered.width, 120)
+        XCTAssertEqual(rendered.height, 120)
+        for (x, y) in [(2, 2), (60, 60), (117, 117), (2, 117), (117, 2)] {
+            let p = pixelRGBA(in: rendered, x: x, y: y)
+            XCTAssertGreaterThan(p[1], 120, "aspect-fill should show centered green at (\(x),\(y))")
+            XCTAssertLessThan(p[0], 90, "red side band must be cropped out at (\(x),\(y))")
+            XCTAssertLessThan(p[2], 120, "blue side band must be cropped out at (\(x),\(y))")
+        }
+    }
+
+    func testCustomBackdropBlurClampsExtentWithoutEdgeDarkening() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let png = dir.appendingPathComponent("quadrants.png")
+        try writeTestPNG(to: png, width: 120, height: 120) { ctx, w, h in
+            let cs = VideoBackdropRenderer.colorSpace
+            ctx.setFillColor(CGColor(colorSpace: cs, components: [0.9, 0.15, 0.15, 1])!)
+            ctx.fill(CGRect(x: 0, y: h / 2, width: w / 2, height: h / 2)) // top-left red
+            ctx.setFillColor(CGColor(colorSpace: cs, components: [0.1, 0.8, 0.25, 1])!)
+            ctx.fill(CGRect(x: w / 2, y: h / 2, width: w / 2, height: h / 2)) // top-right green
+            ctx.setFillColor(CGColor(colorSpace: cs, components: [0.1, 0.25, 0.9, 1])!)
+            ctx.fill(CGRect(x: 0, y: 0, width: w / 2, height: h / 2)) // bottom-left blue
+            ctx.setFillColor(CGColor(colorSpace: cs, components: [0.95, 0.8, 0.1, 1])!)
+            ctx.fill(CGRect(x: w / 2, y: 0, width: w / 2, height: h / 2)) // bottom-right yellow
+        }
+
+        let sharp = try VideoBackdropRenderer.renderCustomImage(at: png, blurRadius: 0,
+                                                                size: CGSize(width: 120, height: 120))
+        let blurred = try VideoBackdropRenderer.renderCustomImage(at: png, blurRadius: 16,
+                                                                  size: CGSize(width: 120, height: 120))
+        XCTAssertEqual(blurred.width, 120)
+        XCTAssertEqual(blurred.height, 120)
+        // Edge-clamped blur must keep corners bright (no transparent-black bleed).
+        for (x, y) in [(1, 1), (118, 1), (1, 118), (118, 118)] {
+            let p = pixelRGBA(in: blurred, x: x, y: y)
+            let sum = Int(p[0]) + Int(p[1]) + Int(p[2])
+            XCTAssertGreaterThan(sum, 200, "blurred corner darkened at (\(x),\(y)): \(p)")
+        }
+        // Clamped range: extreme radii never crash and still render.
+        XCTAssertNotNil(try? VideoBackdropRenderer.renderCustomImage(at: png, blurRadius: 400,
+                                                                     size: CGSize(width: 64, height: 64)))
+        XCTAssertEqual(VideoBackdropRenderer.clampedBlurRadius(-5), 0)
+        XCTAssertEqual(VideoBackdropRenderer.clampedBlurRadius(99), 40)
+        XCTAssertEqual(VideoBackdropRenderer.clampedBlurRadius(.nan), 0)
+        XCTAssertNotEqual(Data(pixelFingerprint(of: sharp)), Data(pixelFingerprint(of: blurred)))
+    }
+
+    func testCustomBackdropImageFailClosedErrors() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let missing = dir.appendingPathComponent("missing.png")
+        XCTAssertThrowsError(try VideoBackdropRenderer.renderCustomImage(at: missing,
+                                                                        size: CGSize(width: 64, height: 64))) { error in
+            XCTAssertEqual(error as? VideoBeautifyError, .backdropImageNotFound(missing.path))
+        }
+        let bogus = dir.appendingPathComponent("not-an-image.png")
+        try Data("not really a png".utf8).write(to: bogus)
+        XCTAssertThrowsError(try VideoBackdropRenderer.renderCustomImage(at: bogus,
+                                                                        size: CGSize(width: 64, height: 64))) { error in
+            guard case .backdropImageUnreadable(let path)? = error as? VideoBeautifyError else {
+                return XCTFail("Expected backdropImageUnreadable, got \(error)")
+            }
+            XCTAssertEqual(path, bogus.path)
+        }
+        // Options clamp blur into 0...40.
+        XCTAssertEqual(VideoBeautifyOptions(backdropBlurRadius: -3).backdropBlurRadius, 0)
+        XCTAssertEqual(VideoBeautifyOptions(backdropBlurRadius: 120).backdropBlurRadius, 40)
+        let url = URL(fileURLWithPath: "/tmp/wallpaper.png")
+        XCTAssertEqual(VideoBeautifyOptions(backdropImageURL: url, backdropBlurRadius: 12).backdropImageURL, url)
     }
 
     func testCleanStudioBackdropCompositesCenteredWindowWithShadow() throws {
@@ -506,6 +651,67 @@ final class VideoBeautifyExporterIntegrationTests: XCTestCase {
             XCTAssertEqual(error as? VideoBeautifyError, .invalidTrimRange)
         }
     }
+
+    func testExportWithCustomBackdropImageAndBlur() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let input = dir.appendingPathComponent("source-custom.mov")
+        try await createSyntheticMOV(at: input, size: CGSize(width: 320, height: 200), frameCount: 20, fps: 30)
+
+        // Build a warm coral wallpaper PNG.
+        let wallpaper = dir.appendingPathComponent("wallpaper.png")
+        if let ctx = CGContext(data: nil, width: 480, height: 270, bitsPerComponent: 8,
+                               bytesPerRow: 0, space: VideoBackdropRenderer.colorSpace,
+                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            ctx.setFillColor(CGColor(colorSpace: VideoBackdropRenderer.colorSpace,
+                                     components: [0.95, 0.45, 0.35, 1])!)
+            ctx.fill(CGRect(x: 0, y: 0, width: 480, height: 270))
+            if let png = ctx.makeImage(),
+               let dest = CGImageDestinationCreateWithURL(wallpaper as CFURL, "public.png" as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, png, nil)
+                CGImageDestinationFinalize(dest)
+            }
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: wallpaper.path))
+
+        let output = dir.appendingPathComponent("custom.mp4")
+        let options = VideoBeautifyOptions(
+            backdrop: .sunset,
+            aspect: .original,
+            preset: .master,
+            backdropImageURL: wallpaper,
+            backdropBlurRadius: 16
+        )
+        let result = try await VideoBeautifyExporter.export(input: input, output: output, options: options)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
+        XCTAssertEqual(result.width, 320)
+        XCTAssertEqual(result.height, 200)
+        XCTAssertGreaterThan(result.byteSize, 5_000)
+
+        let asset = AVURLAsset(url: output)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let size = try await track.load(.naturalSize)
+        XCTAssertEqual(size.width, 320)
+        XCTAssertEqual(size.height, 200)
+
+        // Missing custom wallpaper fails closed before producing an output file.
+        let missingOutput = dir.appendingPathComponent("missing.mp4")
+        let missingOptions = VideoBeautifyOptions(
+            backdrop: .sunset,
+            backdropImageURL: dir.appendingPathComponent("nope.png")
+        )
+        do {
+            _ = try await VideoBeautifyExporter.export(input: input, output: missingOutput, options: missingOptions)
+            XCTFail("Expected backdropImageNotFound")
+        } catch {
+            guard case .backdropImageNotFound(let path)? = error as? VideoBeautifyError else {
+                return XCTFail("Expected backdropImageNotFound, got \(error)")
+            }
+            XCTAssertEqual(path, dir.appendingPathComponent("nope.png").path)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missingOutput.path))
+    }
 }
 
 final class StudioRecordingPreferenceTests: XCTestCase {
@@ -538,17 +744,29 @@ final class StudioRecordingPreferenceTests: XCTestCase {
 
         XCTAssertFalse(GlassCapPreferences.cleanStudioBackdropEnabled(in: defaults))
         XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .clean)
-        XCTAssertEqual(GlassCapPreferences.studioBackdropPresets, [.clean, .aurora, .peach, .obsidian])
+        XCTAssertEqual(GlassCapPreferences.studioBackdropPresets, VideoBackdrop.allCases)
+        XCTAssertEqual(GlassCapPreferences.studioBackdropPresets.count, 12)
 
         GlassCapPreferences.setCleanStudioBackdropEnabled(true, in: defaults)
         GlassCapPreferences.setStudioBackdrop(.obsidian, in: defaults)
         XCTAssertTrue(GlassCapPreferences.cleanStudioBackdropEnabled(in: defaults))
         XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .obsidian)
 
-        // Unsupported or legacy values fall back to the clean studio stage.
-        defaults.set("ocean", forKey: GlassCapPreferences.studioBackdropPresetKey)
-        XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .clean)
+        // Every curated preset (including the new 5 and legacy ocean/midnight/slate) persists.
+        for preset in VideoBackdrop.allCases {
+            GlassCapPreferences.setStudioBackdrop(preset, in: defaults)
+            XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), preset)
+        }
+        defaults.set("mesh_indigo", forKey: GlassCapPreferences.studioBackdropPresetKey)
+        XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .meshIndigo)
         defaults.set("not-a-backdrop", forKey: GlassCapPreferences.studioBackdropPresetKey)
         XCTAssertEqual(GlassCapPreferences.studioBackdrop(in: defaults), .clean)
+
+        // Custom wallpaper image path persists and trims cleanly.
+        XCTAssertNil(GlassCapPreferences.studioBackdropImagePath(in: defaults))
+        GlassCapPreferences.setStudioBackdropImagePath("  /tmp/wall.png  ", in: defaults)
+        XCTAssertEqual(GlassCapPreferences.studioBackdropImagePath(in: defaults), "/tmp/wall.png")
+        GlassCapPreferences.setStudioBackdropImagePath("   ", in: defaults)
+        XCTAssertNil(GlassCapPreferences.studioBackdropImagePath(in: defaults))
     }
 }

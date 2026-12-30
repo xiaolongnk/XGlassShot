@@ -15,9 +15,21 @@ nonisolated enum VideoBackdrop: String, CaseIterable, Codable, Sendable {
     case ocean
     case midnight
     case slate
+    case sunset
+    case sage
+    case lavender
+    case cream
+    case meshIndigo = "mesh-indigo"
 
     init?(cliValue: String) {
-        self.init(rawValue: cliValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        let normalized = cliValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch normalized {
+        case "mesh_indigo", "meshindigo", "mesh indigo":
+            self = .meshIndigo
+        default:
+            guard let value = VideoBackdrop(rawValue: normalized) else { return nil }
+            self = value
+        }
     }
 
     var title: String {
@@ -29,6 +41,11 @@ nonisolated enum VideoBackdrop: String, CaseIterable, Codable, Sendable {
         case .ocean: return "Ocean"
         case .midnight: return "Midnight"
         case .slate: return "Slate"
+        case .sunset: return "Sunset"
+        case .sage: return "Sage"
+        case .lavender: return "Lavender"
+        case .cream: return "Cream"
+        case .meshIndigo: return "Mesh Indigo"
         }
     }
 
@@ -42,6 +59,11 @@ nonisolated enum VideoBackdrop: String, CaseIterable, Codable, Sendable {
         case .ocean: return [0x06173F, 0x0A3A86, 0x0E7490]
         case .midnight: return [0x05060B, 0x0C0E20, 0x151533]
         case .slate: return [0xF7F8FA, 0xEAEDF1, 0xD8DEE5]
+        case .sunset: return [0xFFC46B, 0xFF7E79, 0x5E4BA8]
+        case .sage: return [0xC9DBC3, 0xA5C7B4, 0xD6EBDF]
+        case .lavender: return [0xF6F2FC, 0xD6C8F7, 0x8D93DB]
+        case .cream: return [0xFFF8EC, 0xF0D7A8, 0xE2C08C]
+        case .meshIndigo: return [0x0B0F35, 0x5B3CC4, 0x38BDF8]
         }
     }
 }
@@ -289,6 +311,10 @@ nonisolated struct VideoBeautifyOptions: Sendable, Equatable {
     var trimStart: TimeInterval?
     var trimEnd: TimeInterval?
     var includeShadow: Bool = true
+    /// Optional custom wallpaper image; when set it overrides the preset gradient.
+    var backdropImageURL: URL?
+    /// Gaussian blur radius for the custom wallpaper, clamped to `0...40`.
+    var backdropBlurRadius: Double = 0
 
     init(
         backdrop: VideoBackdrop = .aurora,
@@ -296,7 +322,9 @@ nonisolated struct VideoBeautifyOptions: Sendable, Equatable {
         preset: VideoExportPreset = .master,
         trimStart: TimeInterval? = nil,
         trimEnd: TimeInterval? = nil,
-        includeShadow: Bool = true
+        includeShadow: Bool = true,
+        backdropImageURL: URL? = nil,
+        backdropBlurRadius: Double = 0
     ) {
         self.backdrop = backdrop
         self.aspect = aspect
@@ -304,6 +332,8 @@ nonisolated struct VideoBeautifyOptions: Sendable, Equatable {
         self.trimStart = trimStart
         self.trimEnd = trimEnd
         self.includeShadow = includeShadow
+        self.backdropImageURL = backdropImageURL
+        self.backdropBlurRadius = VideoBackdropRenderer.clampedBlurRadius(backdropBlurRadius)
     }
 }
 
@@ -326,6 +356,8 @@ nonisolated enum VideoBeautifyError: LocalizedError, Equatable {
     case invalidTrimRange
     case noFramesExtracted
     case rendererUnavailable
+    case backdropImageNotFound(String)
+    case backdropImageUnreadable(String)
     case writerFailed(String)
 
     var errorDescription: String? {
@@ -336,6 +368,10 @@ nonisolated enum VideoBeautifyError: LocalizedError, Equatable {
         case .invalidTrimRange: return "The trim start time must be earlier than the end time."
         case .noFramesExtracted: return "No video frames were available in the requested range."
         case .rendererUnavailable: return "Could not create the video compositor."
+        case .backdropImageNotFound(let path):
+            return "Backdrop image not found: \(path). Provide a readable PNG, JPEG, HEIC, or WebP image."
+        case .backdropImageUnreadable(let path):
+            return "Could not read backdrop image: \(path). Provide a readable PNG, JPEG, HEIC, or WebP image."
         case .writerFailed(let message): return "Video export failed: \(message)"
         }
     }
@@ -375,6 +411,85 @@ nonisolated enum VideoBackdropRenderer {
 
     private static func color(_ rgb: RGB, alpha: CGFloat = 1.0) -> CGColor {
         CGColor(colorSpace: colorSpace, components: [rgb.r, rgb.g, rgb.b, alpha])!
+    }
+
+    static let backdropBlurRange: ClosedRange<Double> = 0...40
+
+    /// Clamps a custom-wallpaper blur radius into the supported `0...40` range.
+    static func clampedBlurRadius(_ radius: Double) -> Double {
+        guard radius.isFinite else { return 0 }
+        return min(max(radius, backdropBlurRange.lowerBound), backdropBlurRange.upperBound)
+    }
+
+    /// Renders a custom wallpaper image as the studio backdrop: aspect-fill (cover)
+    /// centered to `size`, optional edge-clamped Gaussian blur, opaque output.
+    static func renderCustomImage(at url: URL, blurRadius: Double = 0, size: CGSize) throws -> CGImage {
+        let width = max(1, Int(size.width.rounded()))
+        let height = max(1, Int(size.height.rounded()))
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: url.path) else {
+            throw VideoBeautifyError.backdropImageNotFound(url.path)
+        }
+        guard fileManager.isReadableFile(atPath: url.path),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetCount(source) > 0 else {
+            throw VideoBeautifyError.backdropImageUnreadable(url.path)
+        }
+        guard let ciSource = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else {
+            throw VideoBeautifyError.backdropImageUnreadable(url.path)
+        }
+        let target = CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
+        let srcExtent = ciSource.extent
+        guard srcExtent.width > 0, srcExtent.height > 0 else {
+            throw VideoBeautifyError.backdropImageUnreadable(url.path)
+        }
+
+        // Aspect-fill (cover): scale uniformly until both dimensions cover the
+        // canvas, then center-crop the overflow so nothing stretches.
+        let scale = max(target.width / srcExtent.width, target.height / srcExtent.height)
+        let scaled = ciSource.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let cropRect = CGRect(
+            x: scaled.extent.midX - target.width / 2,
+            y: scaled.extent.midY - target.height / 2,
+            width: target.width,
+            height: target.height
+        )
+        var output = scaled.cropped(to: cropRect)
+            .transformed(by: CGAffineTransform(translationX: -cropRect.minX, y: -cropRect.minY))
+
+        let radius = clampedBlurRadius(blurRadius)
+        if radius > 0 {
+            // Clamp to extent before blurring so edges replicate edge pixels
+            // instead of sampling transparent black (no dark bleed/vignette).
+            output = output.clampedToExtent()
+                .applyingGaussianBlur(sigma: radius)
+                .cropped(to: target)
+        }
+
+        let context = CIContext(options: [
+            .workingColorSpace: colorSpace,
+            .outputColorSpace: colorSpace,
+            .useSoftwareRenderer: false
+        ])
+        guard let rendered = context.createCGImage(output, from: target, format: .RGBA8, colorSpace: colorSpace) else {
+            throw VideoBeautifyError.backdropImageUnreadable(url.path)
+        }
+
+        // Flatten onto an opaque canvas so transparent wallpaper pixels never
+        // leak through as alpha when composited into BGRA video frames.
+        guard let ctx = CGContext(data: nil, width: width, height: height,
+                                  bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw VideoBeautifyError.rendererUnavailable
+        }
+        ctx.interpolationQuality = .high
+        ctx.setFillColor(color(RGB(0x000000), alpha: 1.0))
+        ctx.fill(target)
+        ctx.draw(rendered, in: target)
+        guard let flattened = ctx.makeImage() else {
+            throw VideoBeautifyError.rendererUnavailable
+        }
+        return flattened
     }
 
     static func render(preset: VideoBackdrop, size: CGSize) -> CGImage? {
@@ -512,6 +627,67 @@ nonisolated enum VideoBackdropRenderer {
                     Orb(center: CGPoint(x: 0.60, y: 0.55), radius: 0.60, color: RGB(0xDCE7F5), alpha: 0.50, screen: false)
                 ],
                 vignetteAlpha: 0.05)
+        case .sunset:
+            // Screen Studio signature: warm amber -> coral rose -> dusk violet.
+            return Palette(
+                base: [RGB(0xFFB752), RGB(0xFF7E79), RGB(0x5E4BA8)],
+                baseLocations: [0.0, 0.50, 1.0],
+                orbs: [
+                    Orb(center: CGPoint(x: 0.16, y: 0.84), radius: 0.82, color: RGB(0xFFD58A), alpha: 0.85, screen: false),
+                    Orb(center: CGPoint(x: 0.84, y: 0.70), radius: 0.74, color: RGB(0xFF6B6B), alpha: 0.65, screen: false),
+                    Orb(center: CGPoint(x: 0.82, y: 0.14), radius: 0.82, color: RGB(0x6D4FD8), alpha: 0.66, screen: false),
+                    Orb(center: CGPoint(x: 0.16, y: 0.14), radius: 0.58, color: RGB(0xB25CFF), alpha: 0.42, screen: true)
+                ],
+                vignetteAlpha: 0.10)
+        case .sage:
+            // Morandi sage -> eucalyptus mist -> soft celadon.
+            return Palette(
+                base: [RGB(0xD4E1CD), RGB(0xB6D1C1), RGB(0xE3F1E9)],
+                baseLocations: [0.0, 0.52, 1.0],
+                orbs: [
+                    Orb(center: CGPoint(x: 0.20, y: 0.82), radius: 0.78, color: RGB(0xC4DABD), alpha: 0.85, screen: false),
+                    Orb(center: CGPoint(x: 0.82, y: 0.26), radius: 0.76, color: RGB(0x9CC6B1), alpha: 0.62, screen: false),
+                    Orb(center: CGPoint(x: 0.54, y: 0.94), radius: 0.56, color: RGB(0xF1F9F3), alpha: 0.72, screen: false),
+                    Orb(center: CGPoint(x: 0.88, y: 0.86), radius: 0.52, color: RGB(0xCBE9DB), alpha: 0.55, screen: false)
+                ],
+                vignetteAlpha: 0.05)
+        case .lavender:
+            // Soft pearl -> frosted lavender -> twilight periwinkle.
+            return Palette(
+                base: [RGB(0xF7F3FD), RGB(0xD8CCF5), RGB(0x8F95DC)],
+                baseLocations: [0.0, 0.52, 1.0],
+                orbs: [
+                    Orb(center: CGPoint(x: 0.24, y: 0.84), radius: 0.80, color: RGB(0xFCFAFF), alpha: 0.88, screen: false),
+                    Orb(center: CGPoint(x: 0.78, y: 0.76), radius: 0.74, color: RGB(0xC5B0F2), alpha: 0.68, screen: false),
+                    Orb(center: CGPoint(x: 0.86, y: 0.18), radius: 0.80, color: RGB(0x7B83D8), alpha: 0.60, screen: false),
+                    Orb(center: CGPoint(x: 0.16, y: 0.16), radius: 0.58, color: RGB(0xE9DFFF), alpha: 0.55, screen: false)
+                ],
+                vignetteAlpha: 0.07)
+        case .cream:
+            // Warm ivory -> champagne gold -> soft sand (reading/journal apps).
+            return Palette(
+                base: [RGB(0xFFF9EE), RGB(0xF2DDB6), RGB(0xE2C594)],
+                baseLocations: [0.0, 0.52, 1.0],
+                orbs: [
+                    Orb(center: CGPoint(x: 0.20, y: 0.84), radius: 0.82, color: RGB(0xFFFDF6), alpha: 0.90, screen: false),
+                    Orb(center: CGPoint(x: 0.82, y: 0.74), radius: 0.74, color: RGB(0xF6D79C), alpha: 0.62, screen: false),
+                    Orb(center: CGPoint(x: 0.80, y: 0.16), radius: 0.74, color: RGB(0xE7BF87), alpha: 0.50, screen: false),
+                    Orb(center: CGPoint(x: 0.14, y: 0.18), radius: 0.56, color: RGB(0xFFE9C4), alpha: 0.55, screen: false)
+                ],
+                vignetteAlpha: 0.06)
+        case .meshIndigo:
+            // Keynote-style fluid mesh: deep indigo + royal violet + cyan-mist glows.
+            return Palette(
+                base: [RGB(0x0B0F35), RGB(0x1B1C64), RGB(0x2A1B6E)],
+                baseLocations: [0.0, 0.50, 1.0],
+                orbs: [
+                    Orb(center: CGPoint(x: 0.18, y: 0.80), radius: 0.86, color: RGB(0x4F46E5), alpha: 0.86, screen: true),
+                    Orb(center: CGPoint(x: 0.82, y: 0.24), radius: 0.88, color: RGB(0x8B5CF6), alpha: 0.72, screen: true),
+                    Orb(center: CGPoint(x: 0.62, y: 0.92), radius: 0.66, color: RGB(0x38BDF8), alpha: 0.60, screen: true),
+                    Orb(center: CGPoint(x: 0.10, y: 0.12), radius: 0.62, color: RGB(0x22D3EE), alpha: 0.48, screen: true),
+                    Orb(center: CGPoint(x: 0.50, y: 0.50), radius: 0.60, color: RGB(0x6366F1), alpha: 0.32, screen: true)
+                ],
+                vignetteAlpha: 0.30)
         }
     }
 }
@@ -674,8 +850,18 @@ nonisolated enum VideoBeautifyExporter {
             aspect: options.aspect,
             preset: options.preset
         )
-        guard let backdrop = VideoBackdropRenderer.render(preset: options.backdrop, size: plan.outputSize) else {
-            throw VideoBeautifyError.rendererUnavailable
+        let backdrop: CGImage
+        if let backdropImageURL = options.backdropImageURL {
+            backdrop = try VideoBackdropRenderer.renderCustomImage(
+                at: backdropImageURL,
+                blurRadius: options.backdropBlurRadius,
+                size: plan.outputSize
+            )
+        } else {
+            guard let presetBackdrop = VideoBackdropRenderer.render(preset: options.backdrop, size: plan.outputSize) else {
+                throw VideoBeautifyError.rendererUnavailable
+            }
+            backdrop = presetBackdrop
         }
 
         let outputURL = output

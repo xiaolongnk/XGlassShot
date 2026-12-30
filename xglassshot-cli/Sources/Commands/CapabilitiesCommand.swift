@@ -21,8 +21,8 @@ struct CapabilitiesCommand: ParsableCommand {
                 ),
                 CapabilityCommand(
                     name: "record",
-                    options: ["--app", "--window-id", "--screen", "--region", "--padding", "--quality", "--duration", "--no-cursor", "--audio", "--mic", "--raw-mic", "--fps", "--backdrop", "--aspect", "--preset", "--output", "--out", "--directory", "--prefix"],
-                    result: ["status", "output", "path", "duration_s", "width", "height", "fps", "bytes", "frames", "backdrop", "aspect", "preset", "cursor", "audio", "mic", "mic_noise_suppression", "quality"]
+                    options: ["--app", "--window-id", "--screen", "--region", "--padding", "--quality", "--duration", "--no-cursor", "--audio", "--mic", "--raw-mic", "--fps", "--backdrop", "--backdrop-image", "--backdrop-blur", "--aspect", "--preset", "--output", "--out", "--directory", "--prefix"],
+                    result: ["status", "output", "path", "duration_s", "width", "height", "fps", "bytes", "frames", "backdrop", "aspect", "preset", "cursor", "audio", "mic", "mic_noise_suppression", "quality", "backdrop_image", "backdrop_blur"]
                 ),
                 CapabilityCommand(
                     name: "record start",
@@ -52,7 +52,8 @@ struct CapabilitiesCommand: ParsableCommand {
                 "Screenshot/beautify with --backdrop composites the window centered with a soft studio shadow, rounded frame and breathing padding.",
                 "`record` (foreground) supports --duration, --no-cursor, --audio (system audio), --mic (microphone mixed with system audio into AAC 48 kHz stereo 192 kbps), --fps (default 60), --quality 4k|1080p (default 4k), and optional --backdrop/--aspect/--preset to beautify the capture in one step.",
                 "LumiCat v2.2 single-window recording uses ScreenCaptureKit SCContentFilter(desktopIndependentWindow:) so overlapping windows and desktop clutter never leak and the desktop is not hijacked. --app matches app name or bundle ID's largest visible window; --window-id selects an exact window; --no-cursor sets showsCursor=false.",
-                "Studio Stage backdrops for record: clean, aurora, peach, obsidian (legacy ocean, midnight, slate), or none for the raw window capture. --aspect accepts auto, 16:9, or 9:16; --out is an alias for --output. The window is centered with rounded corners, a subtle Apple studio shadow and balanced padding at true 2x Retina 60fps.",
+                "Studio Stage backdrops for record (12 curated presets): clean, aurora, peach, obsidian, ocean, midnight, slate, sunset, sage, lavender, cream, mesh-indigo (aliases mesh_indigo, meshindigo), or none for the raw window capture. --aspect accepts auto, 16:9, or 9:16; --out is an alias for --output. The window is centered with rounded corners, a subtle Apple studio shadow and balanced padding at true 2x Retina 60fps.",
+                "Custom image wallpaper for record: pass --backdrop-image <path> (PNG/JPEG/HEIC/WebP) to override preset backdrops (even when --backdrop is omitted), with optional --backdrop-blur <0..40> (default 0; edge-clamped Gaussian blur). The image is aspect-filled (cover) centered behind the rounded window frame, shadow and hairline rim. Missing or unreadable images fail closed with a clear error and exit 1.",
                 "Use --region x,y,w,h to record any custom screen region (for example two apps side by side) at true 2x Retina quality with audio.",
                 "Microphone capture (--mic) enables Apple native voice processing (AI ambient noise suppression + acoustic echo cancellation) plus an 80 Hz high-pass fan-rumble filter and soft speech-floor noise gate by default; pass --raw-mic to opt out. System audio is always kept clean and unprocessed.",
                 "`beautify-video <input>` composites video onto a studio backdrop with rounded corners, soft shadow, balanced padding, --aspect original|16:9|9:16, --trim-start/--trim-end, and --preset master|social|gif. Social MP4 targets under 3 MB; GIF samples at 15fps.",

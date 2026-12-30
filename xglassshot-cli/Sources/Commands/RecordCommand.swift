@@ -79,8 +79,14 @@ struct RecordCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Capture frame rate in frames per second (15–60). Defaults to 60.")
     var fps: Int = 60
 
-    @Option(name: .long, help: "Studio Stage backdrop: clean, aurora, peach, obsidian (or legacy ocean, midnight, slate), or none for the raw single-window capture.")
+    @Option(name: .long, help: "Studio Stage backdrop: clean, aurora, peach, obsidian, ocean, midnight, slate, sunset, sage, lavender, cream, mesh-indigo, or none for the raw single-window capture.")
     var backdrop: String?
+
+    @Option(name: .long, help: "Custom backdrop image path (PNG/JPEG/HEIC/WebP). Overrides --backdrop presets.")
+    var backdropImage: String?
+
+    @Option(name: .long, help: "Gaussian blur radius (0–40) applied to --backdrop-image. Defaults to 0.")
+    var backdropBlur: Double = 0
 
     @Option(name: .long, help: "Output aspect ratio for Studio Stage framing: auto, 16:9, or 9:16. Defaults to auto (original).")
     var aspect: String = "original"
@@ -129,12 +135,25 @@ struct RecordCommand: AsyncParsableCommand {
             }
             parsedBackdrop = selection.studioBackdrop
         }
+        guard backdropBlur.isFinite, backdropBlur >= RecordBackdropImage.blurRange.lowerBound,
+              backdropBlur <= RecordBackdropImage.blurRange.upperBound else {
+            JSONOutput.failure("Invalid --backdrop-blur \(backdropBlur). Expected a number between 0 and 40.")
+        }
+        var customBackdropImage: RecordBackdropImage?
+        if let backdropImage {
+            do {
+                customBackdropImage = try RecordBackdropImageResolver.resolve(path: backdropImage, blurRadius: backdropBlur)
+            } catch {
+                JSONOutput.failure(error.localizedDescription)
+            }
+        }
         guard let parsedAspect = VideoAspect(cliValue: aspect) else {
             JSONOutput.failure("Invalid --aspect. Expected auto, 16:9, or 9:16.")
         }
         guard let parsedPreset = VideoExportPreset(cliValue: preset) else {
             JSONOutput.failure("Invalid --preset. Expected master, social, or gif.")
         }
+        let beautifying = parsedBackdrop != nil || customBackdropImage != nil
 
         PermissionCheck.requireScreenRecording()
 
@@ -163,7 +182,7 @@ struct RecordCommand: AsyncParsableCommand {
 
         // Resolve output path and final extension.
         var outputURL = try CaptureDestination.resolve(output: output, directory: directory, prefix: prefix, recording: true)
-        if parsedBackdrop != nil {
+        if beautifying {
             let ext = parsedPreset.preferredExtension
             if output == nil || outputURL.pathExtension.lowercased() != ext {
                 outputURL = outputURL.deletingPathExtension().appendingPathExtension(ext)
@@ -173,7 +192,6 @@ struct RecordCommand: AsyncParsableCommand {
             JSONOutput.failure("Output already exists. No recording was started.")
         }
 
-        let beautifying = parsedBackdrop != nil
         let captureURL = beautifying
             ? outputURL.deletingLastPathComponent().appendingPathComponent(".lumicat-capture-\(UUID().uuidString).mov")
             : outputURL
@@ -212,11 +230,13 @@ struct RecordCommand: AsyncParsableCommand {
 
         await session.stopAndFinish()
 
-        if let backdrop = parsedBackdrop {
+        if beautifying {
             let options = VideoBeautifyOptions(
-                backdrop: backdrop,
+                backdrop: parsedBackdrop ?? .aurora,
                 aspect: parsedAspect,
-                preset: parsedPreset
+                preset: parsedPreset,
+                backdropImageURL: customBackdropImage?.url,
+                backdropBlurRadius: customBackdropImage?.blurRadius ?? 0
             )
             do {
                 let result = try await VideoBeautifyExporter.export(input: captureURL, output: outputURL, options: options)
@@ -232,14 +252,16 @@ struct RecordCommand: AsyncParsableCommand {
                     fps: fps,
                     bytes: result.byteSize,
                     frames: result.frameCount,
-                    backdrop: result.backdrop.rawValue,
+                    backdrop: customBackdropImage == nil ? result.backdrop.rawValue : "custom-image",
                     aspect: result.aspect.rawValue,
                     preset: result.preset.rawValue,
                     cursor: !noCursor,
                     audio: audio || mic,
                     mic: mic,
                     mic_noise_suppression: mic && !rawMic,
-                    quality: parsedQuality.recordingTier.rawValue
+                    quality: parsedQuality.recordingTier.rawValue,
+                    backdrop_image: customBackdropImage?.url.path,
+                    backdrop_blur: customBackdropImage?.blurRadius
                 ))
             } catch {
                 try? FileManager.default.removeItem(at: captureURL)
@@ -278,7 +300,9 @@ struct RecordCommand: AsyncParsableCommand {
             audio: audio || mic,
             mic: mic,
             mic_noise_suppression: mic && !rawMic,
-            quality: parsedQuality.recordingTier.rawValue
+            quality: parsedQuality.recordingTier.rawValue,
+            backdrop_image: nil,
+            backdrop_blur: nil
         ))
     }
 
@@ -323,6 +347,8 @@ struct RecordDirectResponse: Encodable {
     let mic: Bool
     let mic_noise_suppression: Bool
     let quality: String
+    let backdrop_image: String?
+    let backdrop_blur: Double?
 }
 
 // MARK: - record start

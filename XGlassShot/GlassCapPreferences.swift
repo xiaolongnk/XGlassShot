@@ -159,9 +159,11 @@ nonisolated enum GlassCapPreferences {
 
     static let cleanStudioBackdropKey = "recordingCleanStudioBackdrop"
     static let studioBackdropPresetKey = "recordingStudioBackdropPreset"
+    static let studioBackdropImagePathKey = "recordingStudioBackdropImagePath"
     static let defaultCleanStudioBackdrop = false
     static let defaultStudioBackdrop: VideoBackdrop = .clean
-    static let studioBackdropPresets: [VideoBackdrop] = [.clean, .aurora, .peach, .obsidian]
+    /// All 12 curated studio presets shown in the 6×2 swatch grid.
+    static let studioBackdropPresets: [VideoBackdrop] = VideoBackdrop.allCases
 
     /// When enabled, finished GUI MOV recordings are composited onto LumiCat's
     /// studio stage (rounded window frame, soft shadow, balanced padding).
@@ -188,6 +190,25 @@ nonisolated enum GlassCapPreferences {
     static func setStudioBackdrop(_ preset: VideoBackdrop, in defaults: UserDefaults = .standard) {
         let normalized = studioBackdropPresets.contains(preset) ? preset : defaultStudioBackdrop
         defaults.set(normalized.rawValue, forKey: studioBackdropPresetKey)
+    }
+
+    /// Optional custom wallpaper image path overriding the preset gradient.
+    /// Stored as an absolute path; `nil`/empty means preset mode.
+    static func studioBackdropImagePath(in defaults: UserDefaults = .standard) -> String? {
+        guard let raw = defaults.string(forKey: studioBackdropImagePathKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        return raw
+    }
+
+    static func setStudioBackdropImagePath(_ path: String?, in defaults: UserDefaults = .standard) {
+        let trimmed = path?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            defaults.removeObject(forKey: studioBackdropImagePathKey)
+        } else {
+            defaults.set(trimmed, forKey: studioBackdropImagePathKey)
+        }
     }
 
     static func hasCompletedOnboarding(in defaults: UserDefaults = .standard) -> Bool {

@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsDock: View {
     @ObservedObject var storageManager: StorageManager
@@ -16,6 +18,7 @@ struct SettingsDock: View {
     @AppStorage(GlassCapPreferences.recordingFrameRateKey) private var recordingFrameRate = GlassCapPreferences.defaultRecordingFrameRate
     @AppStorage(GlassCapPreferences.cleanStudioBackdropKey) private var cleanStudioBackdrop = GlassCapPreferences.defaultCleanStudioBackdrop
     @AppStorage(GlassCapPreferences.studioBackdropPresetKey) private var studioBackdropPreset = GlassCapPreferences.defaultStudioBackdrop.rawValue
+    @AppStorage(GlassCapPreferences.studioBackdropImagePathKey) private var studioBackdropImagePath = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -331,16 +334,8 @@ struct SettingsDock: View {
                     .help("Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.".localized)
             }
             if cleanStudioBackdrop {
-                SettingsRow("Studio Backdrop".localized) {
-                    Picker("Studio Backdrop".localized, selection: $studioBackdropPreset) {
-                        ForEach(GlassCapPreferences.studioBackdropPresets, id: \.self) { preset in
-                            Text(preset.title).tag(preset.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .tint(palette.accent)
-                }
+                Divider()
+                studioBackdropSection(palette: palette)
             }
             Divider()
             SettingsRow("Record system audio".localized) {
@@ -371,6 +366,157 @@ struct SettingsDock: View {
                 Toggle("Image border".localized, isOn: $storageManager.addScreenshotOutline)
                     .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
             }
+        }
+    }
+
+    // MARK: - Studio Backdrop 12-swatch grid + custom wallpaper
+
+    private var customBackdropPath: String? {
+        let trimmed = studioBackdropImagePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private var activeBackdropPreset: VideoBackdrop {
+        VideoBackdrop(cliValue: studioBackdropPreset) ?? GlassCapPreferences.defaultStudioBackdrop
+    }
+
+    private func studioBackdropSection(palette: StudioPalette) -> some View {
+        let customPath = customBackdropPath
+        let activeName = customPath == nil ? activeBackdropPreset.title : "Custom image".localized
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Studio Backdrop".localized)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                Spacer(minLength: 8)
+                Text(activeName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.accent)
+                    .lineLimit(1)
+                    .accessibilityLabel("Studio Backdrop".localized + ": " + activeName)
+            }
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(minimum: 40), spacing: 7), count: 6),
+                spacing: 7
+            ) {
+                ForEach(GlassCapPreferences.studioBackdropPresets, id: \.self) { preset in
+                    let selected = customPath == nil && preset == activeBackdropPreset
+                    Button {
+                        studioBackdropPreset = preset.rawValue
+                        if customPath != nil { studioBackdropImagePath = "" }
+                    } label: {
+                        studioBackdropSwatch(preset, selected: selected, palette: palette)
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .help(preset.title)
+                    .accessibilityLabel(preset.title)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            HStack(spacing: 8) {
+                Button {
+                    chooseStudioBackdropImage()
+                } label: {
+                    Label("Custom Image...".localized, systemImage: "photo.on.rectangle")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .controlSize(.small)
+                .help("Choose a background image".localized)
+
+                if let customPath {
+                    HStack(spacing: 5) {
+                        Image(systemName: "photo.fill")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(palette.textSecondary)
+                        Text((customPath as NSString).lastPathComponent)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button {
+                            studioBackdropImagePath = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(palette.textSecondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Clear custom backdrop image".localized)
+                        .accessibilityLabel("Clear custom backdrop image".localized)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .frame(maxWidth: 220, alignment: .leading)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(palette.segmentBackground)
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: 0.5)
+                            )
+                    )
+                    .help(customPath)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 10)
+    }
+
+    private func studioBackdropSwatch(_ preset: VideoBackdrop, selected: Bool, palette: StudioPalette) -> some View {
+        let colors = preset.swatchHexColors.map { Color(hex: String(format: "%06X", $0)) }
+        let isLight = preset == .clean || preset == .slate || preset == .sage
+            || preset == .lavender || preset == .cream
+        return RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(
+                LinearGradient(
+                    colors: colors,
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .frame(height: 30)
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(isLight ? 0.85 : 0.55),
+                                Color.white.opacity(isLight ? 0.30 : 0.10)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                    .strokeBorder(palette.accent, lineWidth: selected ? 2 : 0)
+                    .padding(-2.5)
+            )
+            .shadow(color: Color.black.opacity(selected ? 0.20 : 0.07),
+                    radius: selected ? 3.5 : 1.5, y: selected ? 1.5 : 0.5)
+            .padding(1.5)
+            .contentShape(RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+    }
+
+    private func chooseStudioBackdropImage() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a background image".localized
+        panel.prompt = "Choose…".localized
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .webP]
+        if panel.runModal() == .OK, let url = panel.url {
+            studioBackdropImagePath = url.path
         }
     }
 

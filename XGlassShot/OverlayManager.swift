@@ -167,10 +167,12 @@ final class OverlayManager: ObservableObject {
                 let stagedURL = FileManager.default.temporaryDirectory
                     .appendingPathComponent("lumicat-studio-\(UUID().uuidString).mp4")
                 defer { try? FileManager.default.removeItem(at: stagedURL) }
+                let customImagePath = GlassCapPreferences.studioBackdropImagePath()
                 let options = VideoBeautifyOptions(
                     backdrop: GlassCapPreferences.studioBackdrop(),
                     aspect: .original,
-                    preset: .master
+                    preset: .master,
+                    backdropImageURL: customImagePath.map { URL(fileURLWithPath: $0) }
                 )
                 _ = try await VideoBeautifyExporter.export(input: tempURL, output: stagedURL, options: options)
                 let url = try await StorageManager.shared.saveExportedVideo(

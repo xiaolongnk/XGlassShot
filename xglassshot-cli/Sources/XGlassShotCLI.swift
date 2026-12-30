@@ -6,7 +6,7 @@ struct XGlassShotCLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "lumicat",
         abstract: "LumiCat CLI v3.2 — studio-grade single-window ScreenCaptureKit recording, Studio Stage backdrops, beautify-video, and OCR for humans and AI agents.",
-        version: "3.2.0",
+        version: "3.2.1",
         subcommands: [
             CapabilitiesCommand.self,
             ScreensCommand.self,

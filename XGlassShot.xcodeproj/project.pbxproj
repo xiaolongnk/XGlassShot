@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		CD4868822F13FC1B00718E9A /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = CD4868812F13FC1B00718E9A /* KeyboardShortcuts */; };
+		C0A1B2C32F00000300AABB03 /* OntideLicenseKit in Frameworks */ = {isa = PBXBuildFile; productRef = C0A1B2C32F00000200AABB02 /* OntideLicenseKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,6 +42,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CD4868822F13FC1B00718E9A /* KeyboardShortcuts in Frameworks */,
+				C0A1B2C32F00000300AABB03 /* OntideLicenseKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -85,6 +87,7 @@
 			name = XGlassShot;
 			packageProductDependencies = (
 				CD4868812F13FC1B00718E9A /* KeyboardShortcuts */,
+				C0A1B2C32F00000200AABB02 /* OntideLicenseKit */,
 			);
 			productName = XGlassShot;
 			productReference = CDD1DE282F13F4C600508BDC /* XGlassShot.app */;
@@ -116,6 +119,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				CD4868802F13FC1B00718E9A /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+				C0A1B2C32F00000100AABB01 /* XCLocalSwiftPackageReference "ontide-license-kit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = CDD1DE292F13F4C600508BDC /* Products */;
@@ -305,7 +309,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
-				ENABLE_OUTGOING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
@@ -355,7 +359,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
-				ENABLE_OUTGOING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
@@ -414,6 +418,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		C0A1B2C32F00000100AABB01 /* XCLocalSwiftPackageReference "ontide-license-kit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../code/ontide-license-kit";
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		CD4868802F13FC1B00718E9A /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -430,6 +441,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = CD4868802F13FC1B00718E9A /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
 			productName = KeyboardShortcuts;
+		};
+		C0A1B2C32F00000200AABB02 /* OntideLicenseKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C0A1B2C32F00000100AABB01 /* XCLocalSwiftPackageReference "ontide-license-kit" */;
+			productName = OntideLicenseKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -1,8 +1,10 @@
 import SwiftUI
 import AppKit
 import KeyboardShortcuts
+import OntideLicenseKit
 
 struct ContentView: View {
+    @Environment(LicenseManager.self) private var licenseManager
     @ObservedObject private var storage = StorageManager.shared
     @ObservedObject private var appearance = AppAppearance.shared
     @ObservedObject private var settings = SettingsPresentation.shared
@@ -103,6 +105,9 @@ struct ContentView: View {
                 settingsPresented: presented,
                 preferencesPresented: false
             )
+        }
+        .task {
+            await licenseManager.refreshIfNeeded()
         }
     }
 }

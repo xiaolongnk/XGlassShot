@@ -121,7 +121,7 @@ final class AppAppearance: ObservableObject {
 @MainActor
 final class SettingsPresentation: ObservableObject {
     static let shared = SettingsPresentation()
-    enum Tab: String, CaseIterable { case general, appearance, capture, saving, shortcuts }
+    enum Tab: String, CaseIterable { case general, appearance, capture, saving, shortcuts, pro }
     @Published var isPresented = false
     @Published var tab: Tab = .general
     @Published private(set) var savingFocusRequest = 0

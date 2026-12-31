@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import OntideLicenseKit
 
 struct SettingsDock: View {
+    @Environment(LicenseManager.self) private var licenseManager
     @ObservedObject var storageManager: StorageManager
     @ObservedObject var shortcutsManager: ShortcutsManager
     @ObservedObject private var appearance = AppAppearance.shared
@@ -24,6 +26,7 @@ struct SettingsDock: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @FocusState private var isPrefixFocused: Bool
     @State private var isChoosingDirectory = false
+    @State private var isLicenseSheetPresented = false
 
     var body: some View {
         let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
@@ -42,6 +45,7 @@ struct SettingsDock: View {
                     case .capture: captureSettings(palette: palette)
                     case .saving: savingSettings(palette: palette)
                     case .shortcuts: KeyboardShortcutsView(shortcutsManager: shortcutsManager)
+                    case .pro: proSettings(palette: palette)
                     }
                 }
                 .padding(.horizontal, 24)
@@ -81,6 +85,15 @@ struct SettingsDock: View {
             focusPrefix()
         }
         .onExitCommand { dismiss() }
+        .sheet(isPresented: $isLicenseSheetPresented) {
+            ProLicenseSheet(
+                manager: licenseManager,
+                appName: LumiCatLicense.appName,
+                copy: LumiCatLicense.copy
+            )
+            .presentationBackground(.clear)
+            .focusEffectDisabled()
+        }
     }
 
     private func tabBar(palette: StudioPalette) -> some View {
@@ -129,6 +142,7 @@ struct SettingsDock: View {
         case .capture: return "Capture"
         case .saving: return "Saving"
         case .shortcuts: return "Shortcuts"
+        case .pro: return "Pro"
         }
     }
 
@@ -567,6 +581,96 @@ struct SettingsDock: View {
             isPrefixFocused = true
         }
     }
+
+    // MARK: - Pro license
+
+    private func proSettings(palette: StudioPalette) -> some View {
+        let copy = LumiCatLicense.copy
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(palette.accentSoft)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                }
+                .frame(width: 38, height: 38)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("LumiCat Pro")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+                    Text(proStatusSubtitle(copy: copy))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                LicenseStatusBadge(manager: licenseManager, copy: copy)
+            }
+            .padding(.vertical, 12)
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(copy.benefits(appName: LumiCatLicense.appName).enumerated()), id: \.offset) { _, benefit in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.accent)
+                        Text(benefit)
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.vertical, 12)
+
+            Divider()
+
+            HStack(spacing: 10) {
+                Button(proActionTitle(copy: copy)) {
+                    isLicenseSheetPresented = true
+                }
+                .modifier(CaptureActionStyle(prominent: true))
+                .tint(palette.accent)
+
+                if licenseManager.isPro, !licenseManager.maskedLicenseKey.isEmpty {
+                    Text(licenseManager.maskedLicenseKey)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 12)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func proStatusSubtitle(copy: ProLicenseCopy) -> String {
+        switch licenseManager.state {
+        case .pro:
+            return copy.proActiveSubtitle
+        case .expired:
+            return copy.expiredSubtitle
+        case .free, .trial, .offlineGrace:
+            return copy.subtitle
+        }
+    }
+
+    private func proActionTitle(copy: ProLicenseCopy) -> String {
+        switch licenseManager.state {
+        case .free, .trial:
+            return copy.title(appName: LumiCatLicense.appName)
+        case .pro, .offlineGrace, .expired:
+            return "Manage License…".localized
+        }
+    }
+
 }
 
 private struct SettingsRow<Content: View>: View {

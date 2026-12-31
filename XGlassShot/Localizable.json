@@ -279,7 +279,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "Voice processing, echo cancellation & 80 Hz rumble filter",
     "Clean Window + Studio Backdrop": "Clean Window + Studio Backdrop",
     "Studio Backdrop": "Studio Backdrop",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow."
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.",
+    "Pro": "Pro",
+    "Manage License…": "Manage License…"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -561,7 +563,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "语音处理、回声消除与 80 Hz 低频隆隆声过滤",
     "Clean Window + Studio Backdrop": "纯净窗口 + 影棚背景",
     "Studio Backdrop": "影棚背景",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "将录制画面合成到纯净影棚背景上，带圆角与柔和阴影。"
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "将录制画面合成到纯净影棚背景上，带圆角与柔和阴影。",
+    "Pro": "Pro",
+    "Manage License…": "管理许可证…"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -843,7 +847,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "ボイスプロセッシング、エコーキャンセル、80 Hz 低音フィルター",
     "Clean Window + Studio Backdrop": "クリーンウィンドウ + スタジオ背景",
     "Studio Backdrop": "スタジオ背景",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "録画を角丸と柔らかな影付きのクリーンなスタジオ背景に合成します。"
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "録画を角丸と柔らかな影付きのクリーンなスタジオ背景に合成します。",
+    "Pro": "Pro",
+    "Manage License…": "ライセンスを管理…"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -1125,7 +1131,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "Procesamiento de voz, cancelación de eco y filtro de 80 Hz",
     "Clean Window + Studio Backdrop": "Ventana limpia + fondo de estudio",
     "Studio Backdrop": "Fondo de estudio",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compone las grabaciones sobre un fondo de estudio limpio con esquinas redondeadas y una sombra suave."
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compone las grabaciones sobre un fondo de estudio limpio con esquinas redondeadas y una sombra suave.",
+    "Pro": "Pro",
+    "Manage License…": "Gestionar licencia…"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1407,7 +1415,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "Traitement vocal, annulation d’écho et filtre 80 Hz",
     "Clean Window + Studio Backdrop": "Fenêtre nette + arrière-plan studio",
     "Studio Backdrop": "Arrière-plan studio",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compose les enregistrements sur un arrière-plan studio épuré avec coins arrondis et ombre douce."
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compose les enregistrements sur un arrière-plan studio épuré avec coins arrondis et ombre douce.",
+    "Pro": "Pro",
+    "Manage License…": "Gérer la licence…"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1689,7 +1699,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "Sprachverarbeitung, Echounterdrückung & 80-Hz-Filter",
     "Clean Window + Studio Backdrop": "Sauberes Fenster + Studio-Hintergrund",
     "Studio Backdrop": "Studio-Hintergrund",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Komponiert Aufnahmen auf einen sauberen Studio-Hintergrund mit abgerundeten Ecken und weichem Schatten."
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Komponiert Aufnahmen auf einen sauberen Studio-Hintergrund mit abgerundeten Ecken und weichem Schatten.",
+    "Pro": "Pro",
+    "Manage License…": "Lizenz verwalten…"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1971,7 +1983,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "음성 처리, 에코 제거 및 80Hz 럼블 필터",
     "Clean Window + Studio Backdrop": "깔끔한 창 + 스튜디오 배경",
     "Studio Backdrop": "스튜디오 배경",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "둥근 모서리와 부드러운 그림자가 있는 깔끔한 스튜디오 배경에 녹화를 합성합니다."
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "둥근 모서리와 부드러운 그림자가 있는 깔끔한 스튜디오 배경에 녹화를 합성합니다.",
+    "Pro": "Pro",
+    "Manage License…": "라이선스 관리…"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -2256,7 +2270,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "語音處理、回音消除與 80 Hz 低頻隆隆聲過濾",
     "Clean Window + Studio Backdrop": "純淨視窗 + 攝影棚背景",
     "Studio Backdrop": "攝影棚背景",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "將錄製畫面合成到純淨攝影棚背景上，帶圓角與柔和陰影。"
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "將錄製畫面合成到純淨攝影棚背景上，帶圓角與柔和陰影。",
+    "Pro": "Pro",
+    "Manage License…": "管理授權…"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -2541,7 +2557,9 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "Elaborazione vocale, cancellazione eco e filtro 80 Hz",
     "Clean Window + Studio Backdrop": "Finestra pulita + sfondo studio",
     "Studio Backdrop": "Sfondo studio",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compone le registrazioni su uno sfondo studio pulito con angoli arrotondati e ombra morbida."
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compone le registrazioni su uno sfondo studio pulito con angoli arrotondati e ombra morbida.",
+    "Pro": "Pro",
+    "Manage License…": "Gestisci licenza…"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2826,6 +2844,8 @@
     "Voice processing, echo cancellation & 80 Hz rumble filter": "Spraakverwerking, echocancellatie en 80Hz-filter",
     "Clean Window + Studio Backdrop": "Schoon venster + studiobackground",
     "Studio Backdrop": "Studiobackground",
-    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Combineert opnames op een schone studiobackground met afgeronde hoeken en een zachte schaduw."
+    "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Combineert opnames op een schone studiobackground met afgeronde hoeken en een zachte schaduw.",
+    "Pro": "Pro",
+    "Manage License…": "Licentie beheren…"
   }
 }

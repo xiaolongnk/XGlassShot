@@ -10,6 +10,7 @@ import SwiftUI
 @main
 struct XGlassShotApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @State private var licenseManager = LumiCatLicense.makeManager()
 
     init() {
         LegacySettings.removeCloudAIKey()
@@ -26,6 +27,7 @@ struct XGlassShotApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(licenseManager)
                 .frame(minWidth: CompactWindowSizing.minimumSize.width,
                        minHeight: CompactWindowSizing.minimumSize.height)
                 .onAppear {

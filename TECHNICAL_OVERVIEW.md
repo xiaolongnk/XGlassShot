@@ -1,6 +1,6 @@
 # Architecture
 
-The GUI is a sandboxed SwiftUI macOS app. ScreenCaptureKit supplies pixels; Apple Vision performs local OCR. No cloud AI service, network client, analytics or StoreKit product is part of the app.
+The GUI is a sandboxed SwiftUI macOS app. ScreenCaptureKit supplies pixels; Apple Vision performs local OCR. No cloud AI service, analytics or StoreKit product is part of the app; the only network client is optional LumiCat Pro license activation and validation with Creem.
 
 ## Capture and display ownership
 

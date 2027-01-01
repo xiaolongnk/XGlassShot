@@ -5,11 +5,11 @@ import OntideLicenseKit
 @MainActor
 enum LumiCatLicense {
     static let appName = "LumiCat"
-    static let productID = "lumicat-pro"
+    static let productID = "prod_3vddqOaYniwnLlALXZElHa"
+    static let priceDisplay = "$14.99"
     static let offlineGraceDays = 30
 
-    /// Drop the live Creem checkout URL here when it is ready.
-    static let checkoutURL = URL(string: "https://ontide.dev/apps/lumicat/#pro")!
+    static let checkoutURL = URL(string: "https://www.creem.io/payment/prod_3vddqOaYniwnLlALXZElHa")!
 
     static var copy: ProLicenseCopy {
         switch LocalizationManager.shared.currentLanguage {

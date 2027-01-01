@@ -658,7 +658,7 @@ struct SettingsDock: View {
         case .expired:
             return copy.expiredSubtitle
         case .free, .trial, .offlineGrace:
-            return copy.subtitle
+            return "\(copy.subtitle) · \(LumiCatLicense.priceDisplay)"
         }
     }
 

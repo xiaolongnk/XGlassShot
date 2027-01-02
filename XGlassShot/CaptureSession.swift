@@ -45,6 +45,25 @@ struct CaptureSession {
     }
 
     mutating func finish() { phase = .idle }
+
+    enum RecordingShortcutAction: Equatable {
+        case startSelection
+        case stopActiveRecording
+        case ignoreBusy
+    }
+
+    /// Routes a global recording shortcut without letting mid-recording presses
+    /// clobber the active recording format or start a competing selection.
+    func recordingShortcutAction() -> RecordingShortcutAction {
+        switch phase {
+        case .idle:
+            return .startSelection
+        case .recording:
+            return .stopActiveRecording
+        case .selecting, .processing, .stopping:
+            return .ignoreBusy
+        }
+    }
 }
 
 struct CapturePostActionRequest: Equatable, Identifiable {

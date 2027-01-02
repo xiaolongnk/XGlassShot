@@ -12,6 +12,7 @@ final class OverlayManager: ObservableObject {
     private var selectionOverlay: SelectionOverlay?
     private var recordingInterruption: Error?
     private var selectionPreparation: Task<Void, Never>?
+    private var activeRecordingFormat: RecordingFormat = .mov
 
     var isShowingOverlay: Bool {
         if case .selecting = session.phase { return true }
@@ -105,6 +106,9 @@ final class OverlayManager: ObservableObject {
     private func captureConfirmed(rect: CGRect, annotations: [CaptureAnnotation], screen: NSScreen, snapshot: CGImage?) {
         guard let intent = session.confirm() else { return }
         let quality = ShortcutsManager.shared.captureQuality
+        if intent == .recording {
+            activeRecordingFormat = ShortcutsManager.shared.recordingFormat
+        }
         Task { await finishCapture(intent, rect: rect, annotations: annotations, screen: screen, snapshot: snapshot, quality: quality) }
     }
 
@@ -132,7 +136,12 @@ final class OverlayManager: ObservableObject {
             session.finish()
         } catch {
             session.finish()
-            reportFailure(error, recoveryURL: intent == .recording ? ScreenRecorder.shared.recoveryURL : nil)
+            if PermissionManager.isScreenCapturePermissionDenied(error) {
+                PermissionManager.shared.updatePermissionStatus()
+                showPermissionAlert()
+            } else {
+                reportFailure(error, recoveryURL: intent == .recording ? ScreenRecorder.shared.recoveryURL : nil)
+            }
         }
     }
 
@@ -154,7 +163,7 @@ final class OverlayManager: ObservableObject {
         do {
             let tempURL = try await ScreenRecorder.shared.stopRecording()
             let prefix = ShortcutsManager.shared.currentPrefix
-            if ShortcutsManager.shared.recordingFormat == .gif {
+            if activeRecordingFormat == .gif {
                 let stagedGIFURL = FileManager.default.temporaryDirectory
                     .appendingPathComponent("glasscap-auto-\(UUID().uuidString).gif")
                 defer { try? FileManager.default.removeItem(at: stagedGIFURL) }
@@ -167,12 +176,11 @@ final class OverlayManager: ObservableObject {
                 let stagedURL = FileManager.default.temporaryDirectory
                     .appendingPathComponent("lumicat-studio-\(UUID().uuidString).mp4")
                 defer { try? FileManager.default.removeItem(at: stagedURL) }
-                let customImagePath = GlassCapPreferences.studioBackdropImagePath()
                 let options = VideoBeautifyOptions(
                     backdrop: GlassCapPreferences.studioBackdrop(),
                     aspect: .original,
                     preset: .master,
-                    backdropImageURL: customImagePath.map { URL(fileURLWithPath: $0) }
+                    backdropImageURL: GlassCapPreferences.resolvedStudioBackdropImageURL()
                 )
                 _ = try await VideoBeautifyExporter.export(input: tempURL, output: stagedURL, options: options)
                 let url = try await StorageManager.shared.saveExportedVideo(

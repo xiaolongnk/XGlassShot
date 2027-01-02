@@ -281,7 +281,14 @@
     "Studio Backdrop": "Studio Backdrop",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.",
     "Pro": "Pro",
-    "Manage License…": "Manage License…"
+    "Manage License…": "Manage License…",
+    "Show Window": "Show Window",
+    "Capture → Copy Text": "Capture → Copy Text",
+    "Capture → Beautify": "Capture → Beautify",
+    "Capture Screenshot": "Capture Screenshot",
+    "Recent Captures": "Recent Captures",
+    "Quit": "Quit",
+    "No recent captures": "No recent captures"
   },
   "zh-Hans": {
     "Capture in 3 Seconds": "3 秒后截图",
@@ -565,7 +572,14 @@
     "Studio Backdrop": "影棚背景",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "将录制画面合成到纯净影棚背景上，带圆角与柔和阴影。",
     "Pro": "Pro",
-    "Manage License…": "管理许可证…"
+    "Manage License…": "管理许可证…",
+    "Show Window": "显示窗口",
+    "Capture → Copy Text": "截取 → 复制文字",
+    "Capture → Beautify": "截取 → 美化",
+    "Capture Screenshot": "截取屏幕",
+    "Recent Captures": "最近截取",
+    "Quit": "退出",
+    "No recent captures": "暂无最近截取"
   },
   "ja": {
     "Capture in 3 Seconds": "3 秒後に撮影",
@@ -849,7 +863,14 @@
     "Studio Backdrop": "スタジオ背景",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "録画を角丸と柔らかな影付きのクリーンなスタジオ背景に合成します。",
     "Pro": "Pro",
-    "Manage License…": "ライセンスを管理…"
+    "Manage License…": "ライセンスを管理…",
+    "Show Window": "ウィンドウを表示",
+    "Capture → Copy Text": "キャプチャ → テキストをコピー",
+    "Capture → Beautify": "キャプチャ → 美化",
+    "Capture Screenshot": "スクリーンをキャプチャ",
+    "Recent Captures": "最近のキャプチャ",
+    "Quit": "終了",
+    "No recent captures": "最近のキャプチャはありません"
   },
   "es": {
     "Capture in 3 Seconds": "Capturar en 3 segundos",
@@ -1133,7 +1154,14 @@
     "Studio Backdrop": "Fondo de estudio",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compone las grabaciones sobre un fondo de estudio limpio con esquinas redondeadas y una sombra suave.",
     "Pro": "Pro",
-    "Manage License…": "Gestionar licencia…"
+    "Manage License…": "Gestionar licencia…",
+    "Show Window": "Mostrar ventana",
+    "Capture → Copy Text": "Capturar → Copiar texto",
+    "Capture → Beautify": "Capturar → Embellecer",
+    "Capture Screenshot": "Capturar pantalla",
+    "Recent Captures": "Capturas recientes",
+    "Quit": "Salir",
+    "No recent captures": "No hay capturas recientes"
   },
   "fr": {
     "Capture in 3 Seconds": "Capturer dans 3 secondes",
@@ -1417,7 +1445,14 @@
     "Studio Backdrop": "Arrière-plan studio",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compose les enregistrements sur un arrière-plan studio épuré avec coins arrondis et ombre douce.",
     "Pro": "Pro",
-    "Manage License…": "Gérer la licence…"
+    "Manage License…": "Gérer la licence…",
+    "Show Window": "Afficher la fenêtre",
+    "Capture → Copy Text": "Capturer → Copier le texte",
+    "Capture → Beautify": "Capturer → Embellir",
+    "Capture Screenshot": "Capturer l’écran",
+    "Recent Captures": "Captures récentes",
+    "Quit": "Quitter",
+    "No recent captures": "Aucune capture récente"
   },
   "de": {
     "Capture in 3 Seconds": "Aufnahme in 3 Sekunden",
@@ -1701,7 +1736,14 @@
     "Studio Backdrop": "Studio-Hintergrund",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Komponiert Aufnahmen auf einen sauberen Studio-Hintergrund mit abgerundeten Ecken und weichem Schatten.",
     "Pro": "Pro",
-    "Manage License…": "Lizenz verwalten…"
+    "Manage License…": "Lizenz verwalten…",
+    "Show Window": "Fenster anzeigen",
+    "Capture → Copy Text": "Erfassen → Text kopieren",
+    "Capture → Beautify": "Erfassen → Aufwerten",
+    "Capture Screenshot": "Bildschirm erfassen",
+    "Recent Captures": "Letzte Aufnahmen",
+    "Quit": "Beenden",
+    "No recent captures": "Keine letzten Aufnahmen"
   },
   "ko": {
     "Capture in 3 Seconds": "3초 후 캡처",
@@ -1985,7 +2027,14 @@
     "Studio Backdrop": "스튜디오 배경",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "둥근 모서리와 부드러운 그림자가 있는 깔끔한 스튜디오 배경에 녹화를 합성합니다.",
     "Pro": "Pro",
-    "Manage License…": "라이선스 관리…"
+    "Manage License…": "라이선스 관리…",
+    "Show Window": "윈도우 보기",
+    "Capture → Copy Text": "캡처 → 텍스트 복사",
+    "Capture → Beautify": "캡처 → 꾸미기",
+    "Capture Screenshot": "화면 캡처",
+    "Recent Captures": "최근 캡처",
+    "Quit": "종료",
+    "No recent captures": "최근 캡처 없음"
   },
   "zh-Hant": {
     "Capture in 3 Seconds": "3 秒後截圖",
@@ -2272,7 +2321,14 @@
     "Studio Backdrop": "攝影棚背景",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "將錄製畫面合成到純淨攝影棚背景上，帶圓角與柔和陰影。",
     "Pro": "Pro",
-    "Manage License…": "管理授權…"
+    "Manage License…": "管理授權…",
+    "Show Window": "顯示視窗",
+    "Capture → Copy Text": "擷取 → 複製文字",
+    "Capture → Beautify": "擷取 → 美化",
+    "Capture Screenshot": "擷取畫面",
+    "Recent Captures": "最近擷取",
+    "Quit": "結束",
+    "No recent captures": "尚無最近擷取"
   },
   "it": {
     "Capture in 3 Seconds": "Acquisisci tra 3 secondi",
@@ -2559,7 +2615,14 @@
     "Studio Backdrop": "Sfondo studio",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Compone le registrazioni su uno sfondo studio pulito con angoli arrotondati e ombra morbida.",
     "Pro": "Pro",
-    "Manage License…": "Gestisci licenza…"
+    "Manage License…": "Gestisci licenza…",
+    "Show Window": "Mostra finestra",
+    "Capture → Copy Text": "Cattura → Copia testo",
+    "Capture → Beautify": "Cattura → Migliora",
+    "Capture Screenshot": "Cattura schermata",
+    "Recent Captures": "Catture recenti",
+    "Quit": "Esci",
+    "No recent captures": "Nessuna cattura recente"
   },
   "nl": {
     "Capture in 3 Seconds": "Schermafbeelding over 3 seconden",
@@ -2846,6 +2909,13 @@
     "Studio Backdrop": "Studiobackground",
     "Composite recordings over a clean studio backdrop with rounded corners and a soft shadow.": "Combineert opnames op een schone studiobackground met afgeronde hoeken en een zachte schaduw.",
     "Pro": "Pro",
-    "Manage License…": "Licentie beheren…"
+    "Manage License…": "Licentie beheren…",
+    "Show Window": "Toon venster",
+    "Capture → Copy Text": "Vastleggen → Tekst kopiëren",
+    "Capture → Beautify": "Vastleggen → Verfraaien",
+    "Capture Screenshot": "Scherm vastleggen",
+    "Recent Captures": "Recente opnamen",
+    "Quit": "Stoppen",
+    "No recent captures": "Geen recente opnamen"
   }
 }

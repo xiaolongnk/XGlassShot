@@ -69,10 +69,21 @@ final class ClipboardRegisterManager: ObservableObject {
     /// The menu keeps five items; the preview can browse all retained records.
     var entries: [ClipboardEntry] {
         history.entries.prefix(5).compactMap { entry in
-            withAccess(to: entry) { url in
+            if let cached = historyThumbnails[entry.url] {
+                return ClipboardEntry(
+                    id: entry.id,
+                    capturedAt: entry.capturedAt,
+                    imageURL: resolvedURL(for: entry),
+                    thumbnail: cached,
+                    copiedText: copiedText[entry.id]
+                )
+            }
+            return withAccess(to: entry) { url in
                 if let image = CaptureThumbnail.image(at: url, maxPixelSize: 160) {
+                    let nsImage = NSImage(cgImage: image, size: .zero)
+                    historyThumbnails[entry.url] = nsImage
                     return ClipboardEntry(id: entry.id, capturedAt: entry.capturedAt, imageURL: url,
-                        thumbnail: NSImage(cgImage: image, size: .zero), copiedText: copiedText[entry.id])
+                        thumbnail: nsImage, copiedText: copiedText[entry.id])
                 }
                 guard CaptureHistory.isVideo(url) else { return nil }
                 let symbol = NSImage(systemSymbolName: "video.fill", accessibilityDescription: nil)
@@ -241,6 +252,7 @@ final class ClipboardRegisterManager: ObservableObject {
         history.remove(url)
         historyThumbnails.removeValue(forKey: normalized)
         thumbnailRequests.remove(normalized)
+        CaptureThumbnail.invalidate(url: normalized)
         persist()
         if let previewURL, CaptureHistory.normalizedURL(previewURL) == normalized {
             previewGeneration = UUID()
@@ -271,6 +283,7 @@ final class ClipboardRegisterManager: ObservableObject {
         let key = CaptureHistory.normalizedURL(url)
         historyThumbnails.removeValue(forKey: key)
         thumbnailRequests.remove(key)
+        CaptureThumbnail.invalidate(url: key)
         requestHistoryThumbnail(for: key)
         if let previewURL, CaptureHistory.normalizedURL(previewURL) == key,
            let entry = history.entries.first(where: { $0.url == key }) {
@@ -297,14 +310,22 @@ final class ClipboardRegisterManager: ObservableObject {
         }
     }
 
-    func copyToPasteboard(entry: ClipboardEntry, to pasteboard: NSPasteboard = .general) {
-        guard let record = history.entries.first(where: { $0.id == entry.id }) else { return }
+    @discardableResult
+    func copyEntry(id: UUID, to pasteboard: NSPasteboard = .general) -> Bool {
+        guard let record = history.entries.first(where: { $0.id == id }) else { return false }
         let copied = withAccess(to: record) { source -> Bool in
             if CaptureHistory.isVideo(source) { return writeFileURL(at: source, to: pasteboard) }
             return writeImage(at: source, to: pasteboard)
         }
-        guard copied else { return }
-        if let text = entry.copiedText, !text.isEmpty { pasteboard.setString(text, forType: .string) }
+        guard copied else { return false }
+        if let text = copiedText[record.id], !text.isEmpty {
+            pasteboard.setString(text, forType: .string)
+        }
+        return true
+    }
+
+    func copyToPasteboard(entry: ClipboardEntry, to pasteboard: NSPasteboard = .general) {
+        _ = copyEntry(id: entry.id, to: pasteboard)
     }
 
     private func writeFileURL(at url: URL, to pasteboard: NSPasteboard) -> Bool {
@@ -348,6 +369,10 @@ final class ClipboardRegisterManager: ObservableObject {
     }
 
     private func persist() {
+        let retainedURLs = Set(history.entries.map(\.url))
+        if historyThumbnails.count > retainedURLs.count {
+            historyThumbnails = historyThumbnails.filter { retainedURLs.contains($0.key) }
+        }
         if let data = try? JSONEncoder().encode(history) { defaults.set(data, forKey: Self.historyKey) }
     }
 }

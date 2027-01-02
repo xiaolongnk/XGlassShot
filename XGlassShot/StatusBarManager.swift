@@ -9,10 +9,18 @@ import AppKit
 import SwiftUI
 
 @available(macOS 12.3, *)
+@MainActor
 class StatusBarManager: NSObject, NSMenuDelegate {
     static let shared = StatusBarManager()
     private var statusItem: NSStatusItem?
+    private var showWindowItem: NSMenuItem?
+    private var copyTextItem: NSMenuItem?
+    private var beautifyItem: NSMenuItem?
+    private var screenshotItem: NSMenuItem?
+    private var delayedItems: [(seconds: Int, key: String, item: NSMenuItem)] = []
     private var recentCapturesMenuItem: NSMenuItem?
+    private var recoveryItem: NSMenuItem?
+    private var quitItem: NSMenuItem?
 
     override init() {
         super.init()
@@ -31,57 +39,81 @@ class StatusBarManager: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
 
-        let showItem = NSMenuItem(title: "Show Window", action: #selector(showWindow), keyEquivalent: "s")
+        let showItem = NSMenuItem(title: "", action: #selector(showWindow), keyEquivalent: "s")
         showItem.target = self
         menu.addItem(showItem)
+        showWindowItem = showItem
 
         menu.addItem(NSMenuItem.separator())
 
-        // Quick-capture actions — each triggers capture + runs action atomically
-        let copyTextItem = NSMenuItem(title: "Capture → Copy Text", action: #selector(captureAndCopyText), keyEquivalent: "")
-        copyTextItem.target = self
-        menu.addItem(copyTextItem)
+        let copyItem = NSMenuItem(title: "", action: #selector(captureAndCopyText), keyEquivalent: "")
+        copyItem.target = self
+        menu.addItem(copyItem)
+        copyTextItem = copyItem
 
-        let beautifyItem = NSMenuItem(title: "Capture → Beautify", action: #selector(captureAndBeautify), keyEquivalent: "")
-        beautifyItem.target = self
-        menu.addItem(beautifyItem)
+        let beautify = NSMenuItem(title: "", action: #selector(captureAndBeautify), keyEquivalent: "")
+        beautify.target = self
+        menu.addItem(beautify)
+        beautifyItem = beautify
 
-        let screenshotItem = NSMenuItem(title: "Capture Screenshot", action: #selector(captureScreenshot), keyEquivalent: "")
-        screenshotItem.target = self
-        menu.addItem(screenshotItem)
+        let screenshot = NSMenuItem(title: "", action: #selector(captureScreenshot), keyEquivalent: "")
+        screenshot.target = self
+        menu.addItem(screenshot)
+        screenshotItem = screenshot
 
-        for (seconds, title) in [(3, "Capture in 3 Seconds"), (5, "Capture in 5 Seconds")] {
-            let item = NSMenuItem(title: title.localized, action: #selector(captureDelayed(_:)), keyEquivalent: "")
+        delayedItems.removeAll()
+        for (seconds, key) in [(3, "Capture in 3 Seconds"), (5, "Capture in 5 Seconds")] {
+            let item = NSMenuItem(title: "", action: #selector(captureDelayed(_:)), keyEquivalent: "")
             item.target = self
             item.tag = seconds
             menu.addItem(item)
+            delayedItems.append((seconds, key, item))
         }
 
         menu.addItem(NSMenuItem.separator())
 
-        // "Recent Captures" submenu — rebuilt each time the menu opens
-        let recentItem = NSMenuItem(title: "Recent Captures", action: nil, keyEquivalent: "")
-        recentItem.submenu = NSMenu(title: "Recent Captures")
+        let recentItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        recentItem.submenu = NSMenu()
         menu.addItem(recentItem)
         recentCapturesMenuItem = recentItem
 
         menu.addItem(NSMenuItem.separator())
 
-        let recoveryItem = NSMenuItem(title: "Recover Recordings…".localized, action: #selector(showRecovery), keyEquivalent: "")
-        recoveryItem.target = self
-        menu.addItem(recoveryItem)
+        let recovery = NSMenuItem(title: "", action: #selector(showRecovery), keyEquivalent: "")
+        recovery.target = self
+        menu.addItem(recovery)
+        recoveryItem = recovery
+
         menu.addItem(NSMenuItem.separator())
 
-        let quitItem = NSMenuItem(title: "Quit", action: #selector(quitApp), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
+        let quit = NSMenuItem(title: "", action: #selector(quitApp), keyEquivalent: "q")
+        quit.target = self
+        menu.addItem(quit)
+        quitItem = quit
 
+        updateMenuTitles()
         statusItem?.menu = menu
+    }
+
+    private func updateMenuTitles() {
+        showWindowItem?.title = "Show Window".localized
+        copyTextItem?.title = "Capture → Copy Text".localized
+        beautifyItem?.title = "Capture → Beautify".localized
+        screenshotItem?.title = "Capture Screenshot".localized
+        for entry in delayedItems {
+            entry.item.title = entry.key.localized
+        }
+        let recentTitle = "Recent Captures".localized
+        recentCapturesMenuItem?.title = recentTitle
+        recentCapturesMenuItem?.submenu?.title = recentTitle
+        recoveryItem?.title = "Recover Recordings…".localized
+        quitItem?.title = "Quit".localized
     }
 
     // MARK: - NSMenuDelegate
 
     func menuWillOpen(_ menu: NSMenu) {
+        updateMenuTitles()
         rebuildRecentCapturesSubmenu()
     }
 
@@ -92,28 +124,20 @@ class StatusBarManager: NSObject, NSMenuDelegate {
 
         let entries = ClipboardRegisterManager.shared.entries
         guard !entries.isEmpty else {
-            let emptyItem = NSMenuItem(title: "No recent captures", action: nil, keyEquivalent: "")
+            let emptyItem = NSMenuItem(title: "No recent captures".localized, action: nil, keyEquivalent: "")
             emptyItem.isEnabled = false
             submenu.addItem(emptyItem)
             return
         }
 
-        let timeFormatter = DateFormatter()
-        timeFormatter.dateStyle = .none
-        timeFormatter.timeStyle = .short
-        let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage.rawValue)
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
 
         for entry in entries {
-            let timeString: String
-            if calendar.isDateInToday(entry.capturedAt) {
-                timeString = "Today \(timeFormatter.string(from: entry.capturedAt))"
-            } else if calendar.isDateInYesterday(entry.capturedAt) {
-                timeString = "Yesterday \(timeFormatter.string(from: entry.capturedAt))"
-            } else {
-                timeString = DateFormatter.localizedString(from: entry.capturedAt, dateStyle: .short, timeStyle: .short)
-            }
-
-            var title = timeString
+            var title = formatter.string(from: entry.capturedAt)
             if let text = entry.copiedText, !text.isEmpty {
                 let snippet = String(text.prefix(30)).replacingOccurrences(of: "\n", with: " ")
                 title += " — \(snippet)"
@@ -131,9 +155,7 @@ class StatusBarManager: NSObject, NSMenuDelegate {
 
     @objc private func recentCaptureClicked(_ sender: NSMenuItem) {
         guard let entryID = sender.representedObject as? UUID else { return }
-        let entries = ClipboardRegisterManager.shared.entries
-        guard let entry = entries.first(where: { $0.id == entryID }) else { return }
-        ClipboardRegisterManager.shared.copyToPasteboard(entry: entry)
+        ClipboardRegisterManager.shared.copyEntry(id: entryID)
     }
 
     @objc private func showWindow() {
@@ -142,28 +164,20 @@ class StatusBarManager: NSObject, NSMenuDelegate {
     }
 
     @objc private func captureAndCopyText() {
-        Task { @MainActor in
-            OverlayManager.shared.showScreenshotOverlay(postAction: .copyText)
-        }
+        OverlayManager.shared.showScreenshotOverlay(postAction: .copyText)
     }
 
     @objc private func captureAndBeautify() {
-        Task { @MainActor in
-            OverlayManager.shared.showScreenshotOverlay(postAction: .beautify)
-        }
+        OverlayManager.shared.showScreenshotOverlay(postAction: .beautify)
     }
 
     @objc private func captureScreenshot() {
-        Task { @MainActor in
-            OverlayManager.shared.showScreenshotOverlay()
-        }
+        OverlayManager.shared.showScreenshotOverlay()
     }
 
     @objc private func captureDelayed(_ sender: NSMenuItem) {
         let delay = sender.tag
-        Task { @MainActor in
-            OverlayManager.shared.showScreenshotOverlay(delaySeconds: delay)
-        }
+        OverlayManager.shared.showScreenshotOverlay(delaySeconds: delay)
     }
 
     @objc private func showRecovery() {

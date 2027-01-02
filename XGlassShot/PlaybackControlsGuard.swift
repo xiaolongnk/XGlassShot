@@ -10,9 +10,14 @@ import Foundation
 final class PlaybackControlsGuard {
     static let shared = PlaybackControlsGuard()
 
+    private struct SavedStyle {
+        weak var view: AVPlayerView?
+        let style: AVPlayerViewControlsStyle
+    }
+
     private var settingsPresented = false
     private var preferencesPresented = false
-    private var savedStyles: [ObjectIdentifier: (view: AVPlayerView, style: AVPlayerViewControlsStyle)] = [:]
+    private var savedStyles: [ObjectIdentifier: SavedStyle] = [:]
     private var observers: [NSObjectProtocol] = []
 
     private var isSuppressing: Bool { settingsPresented || preferencesPresented }
@@ -54,6 +59,7 @@ final class PlaybackControlsGuard {
 
     private func suppressControls() {
         guard isSuppressing else { return }
+        savedStyles = savedStyles.filter { $0.value.view != nil }
         for window in NSApp.windows {
             guard let contentView = window.contentView else { continue }
             visit(contentView)
@@ -63,8 +69,8 @@ final class PlaybackControlsGuard {
     private func visit(_ view: NSView) {
         if let playerView = view as? AVPlayerView {
             let id = ObjectIdentifier(playerView)
-            if savedStyles[id] == nil {
-                savedStyles[id] = (playerView, playerView.controlsStyle)
+            if savedStyles[id]?.view == nil {
+                savedStyles[id] = SavedStyle(view: playerView, style: playerView.controlsStyle)
             }
             if playerView.controlsStyle != .none {
                 playerView.controlsStyle = .none
@@ -77,7 +83,7 @@ final class PlaybackControlsGuard {
 
     private func restoreControls() {
         for (_, entry) in savedStyles {
-            entry.view.controlsStyle = entry.style
+            entry.view?.controlsStyle = entry.style
         }
         savedStyles.removeAll()
     }

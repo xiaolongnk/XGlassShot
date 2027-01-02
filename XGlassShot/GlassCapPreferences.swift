@@ -160,6 +160,7 @@ nonisolated enum GlassCapPreferences {
     static let cleanStudioBackdropKey = "recordingCleanStudioBackdrop"
     static let studioBackdropPresetKey = "recordingStudioBackdropPreset"
     static let studioBackdropImagePathKey = "recordingStudioBackdropImagePath"
+    static let studioBackdropImageNameKey = "recordingStudioBackdropImageName"
     static let defaultCleanStudioBackdrop = false
     static let defaultStudioBackdrop: VideoBackdrop = .clean
     /// All 12 curated studio presets shown in the 6×2 swatch grid.
@@ -206,9 +207,48 @@ nonisolated enum GlassCapPreferences {
         let trimmed = path?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if trimmed.isEmpty {
             defaults.removeObject(forKey: studioBackdropImagePathKey)
+            defaults.removeObject(forKey: studioBackdropImageNameKey)
         } else {
             defaults.set(trimmed, forKey: studioBackdropImagePathKey)
         }
+    }
+
+    static func studioBackdropImageName(in defaults: UserDefaults = .standard) -> String? {
+        guard let raw = defaults.string(forKey: studioBackdropImageNameKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return studioBackdropImagePath(in: defaults).map { ($0 as NSString).lastPathComponent }
+        }
+        return raw
+    }
+
+    static func setStudioBackdropImageName(_ name: String?, in defaults: UserDefaults = .standard) {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            defaults.removeObject(forKey: studioBackdropImageNameKey)
+        } else {
+            defaults.set(trimmed, forKey: studioBackdropImageNameKey)
+        }
+    }
+
+    /// Resolves a readable custom Studio Backdrop image URL, falling back to the
+    /// sandbox-managed store or `nil` (preset mode) if an external file moved or lost
+    /// Powerbox read access after restart.
+    static func resolvedStudioBackdropImageURL(
+        in defaults: UserDefaults = .standard,
+        managedStore: BackgroundImageStore = .studioBackdropStore
+    ) -> URL? {
+        guard let path = studioBackdropImagePath(in: defaults) else { return nil }
+        let candidate = URL(fileURLWithPath: path)
+        if FileManager.default.isReadableFile(atPath: candidate.path),
+           CaptureThumbnail.image(at: candidate, maxPixelSize: 64) != nil {
+            return candidate
+        }
+        let managed = managedStore.imageURL
+        if FileManager.default.isReadableFile(atPath: managed.path),
+           CaptureThumbnail.image(at: managed, maxPixelSize: 64) != nil {
+            return managed
+        }
+        return nil
     }
 
     static func hasCompletedOnboarding(in defaults: UserDefaults = .standard) -> Bool {

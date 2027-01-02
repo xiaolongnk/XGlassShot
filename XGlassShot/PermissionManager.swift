@@ -7,19 +7,29 @@ import ScreenCaptureKit
 @available(macOS 10.15, *)
 @MainActor
 final class PermissionManager: ObservableObject {
-    
+
     static let shared = PermissionManager()
-    
+
     @Published private(set) var hasPermission: Bool = false
-    
+    private var activeObserver: NSObjectProtocol?
+
     private init() {
         updatePermissionStatus()
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.updatePermissionStatus()
+            }
+        }
     }
-    
+
     func canRecordScreen() -> Bool {
         return CGPreflightScreenCaptureAccess()
     }
-    
+
     func checkLivePermission() async -> Bool {
         await liveCaptureContent() != nil
     }
@@ -38,15 +48,20 @@ final class PermissionManager: ObservableObject {
     func updatePermissionStatus() {
         hasPermission = canRecordScreen()
     }
-    
+
+    static func isScreenCapturePermissionDenied(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == "com.apple.ScreenCaptureKit.SCStreamErrorDomain" && nsError.code == -3801
+    }
+
     func openSystemSettings() {
-        if #available(macOS 13.0, *) {
-            // macOS Ventura and later - use Settings app
-            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
             NSWorkspace.shared.open(url)
-        } else {
-            // macOS Monterey and earlier - use System Preferences
-            let url = URL(fileURLWithPath: "/System/Library/PreferencePanes/Security.prefPane")
+        }
+    }
+
+    func openMicrophoneSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
             NSWorkspace.shared.open(url)
         }
     }

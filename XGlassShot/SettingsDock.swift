@@ -21,12 +21,15 @@ struct SettingsDock: View {
     @AppStorage(GlassCapPreferences.cleanStudioBackdropKey) private var cleanStudioBackdrop = GlassCapPreferences.defaultCleanStudioBackdrop
     @AppStorage(GlassCapPreferences.studioBackdropPresetKey) private var studioBackdropPreset = GlassCapPreferences.defaultStudioBackdrop.rawValue
     @AppStorage(GlassCapPreferences.studioBackdropImagePathKey) private var studioBackdropImagePath = ""
+    @AppStorage(GlassCapPreferences.studioBackdropImageNameKey) private var studioBackdropImageName = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @FocusState private var isPrefixFocused: Bool
     @State private var isChoosingDirectory = false
     @State private var isLicenseSheetPresented = false
+    @State private var isImportingStudioBackdrop = false
+    @State private var studioBackdropError: String?
 
     var body: some View {
         let palette = StudioPalette(colorScheme: colorScheme, theme: appearance.theme)
@@ -390,6 +393,21 @@ struct SettingsDock: View {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    private var customBackdropDisplayName: String {
+        let stored = studioBackdropImageName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !stored.isEmpty { return stored }
+        return customBackdropPath.map { ($0 as NSString).lastPathComponent } ?? ""
+    }
+
+    private func clearCustomStudioBackdrop() {
+        GlassCapPreferences.setStudioBackdropImagePath(nil)
+        GlassCapPreferences.setStudioBackdropImageName(nil)
+        studioBackdropImagePath = ""
+        studioBackdropImageName = ""
+        try? BackgroundImageStore.studioBackdropStore.remove()
+        studioBackdropError = nil
+    }
+
     private var activeBackdropPreset: VideoBackdrop {
         VideoBackdrop(cliValue: studioBackdropPreset) ?? GlassCapPreferences.defaultStudioBackdrop
     }
@@ -417,7 +435,7 @@ struct SettingsDock: View {
                     let selected = customPath == nil && preset == activeBackdropPreset
                     Button {
                         studioBackdropPreset = preset.rawValue
-                        if customPath != nil { studioBackdropImagePath = "" }
+                        if customPath != nil { clearCustomStudioBackdrop() }
                     } label: {
                         studioBackdropSwatch(preset, selected: selected, palette: palette)
                     }
@@ -436,6 +454,7 @@ struct SettingsDock: View {
                         .font(.system(size: 11, weight: .medium))
                 }
                 .controlSize(.small)
+                .disabled(isImportingStudioBackdrop)
                 .help("Choose a background image".localized)
 
                 if let customPath {
@@ -443,13 +462,13 @@ struct SettingsDock: View {
                         Image(systemName: "photo.fill")
                             .font(.system(size: 9.5))
                             .foregroundStyle(palette.textSecondary)
-                        Text((customPath as NSString).lastPathComponent)
+                        Text(customBackdropDisplayName)
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Button {
-                            studioBackdropImagePath = ""
+                            clearCustomStudioBackdrop()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 11))
@@ -473,6 +492,13 @@ struct SettingsDock: View {
                     .help(customPath)
                 }
                 Spacer(minLength: 0)
+            }
+            if let studioBackdropError {
+                Text(studioBackdropError)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(palette.coral)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -530,7 +556,31 @@ struct SettingsDock: View {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.png, .jpeg, .heic, .webP]
         if panel.runModal() == .OK, let url = panel.url {
-            studioBackdropImagePath = url.path
+            let store = BackgroundImageStore.studioBackdropStore
+            let displayName = url.lastPathComponent
+            studioBackdropError = nil
+            isImportingStudioBackdrop = true
+            Task { @MainActor in
+                // Decode/encode a large backdrop off the main thread, then atomically keep a
+                // sandbox-safe managed copy that survives original-file moves and restarts.
+                let succeeded = await Task.detached(priority: .userInitiated) {
+                    do {
+                        _ = try store.importImage(from: url)
+                        return true
+                    } catch {
+                        return false
+                    }
+                }.value
+                isImportingStudioBackdrop = false
+                guard succeeded else {
+                    studioBackdropError = "Could not read or save this image. Try another image.".localized
+                    return
+                }
+                GlassCapPreferences.setStudioBackdropImageName(displayName)
+                GlassCapPreferences.setStudioBackdropImagePath(url.path)
+                studioBackdropImageName = displayName
+                studioBackdropImagePath = url.path
+            }
         }
     }
 
@@ -602,7 +652,7 @@ struct SettingsDock: View {
                     Text("LumiCat Pro")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(palette.textPrimary)
-                    Text(proStatusSubtitle(copy: copy))
+                    Text(LumiCatLicense.statusSubtitle(for: licenseManager.state, copy: copy))
                         .font(.system(size: 11.5))
                         .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -631,12 +681,27 @@ struct SettingsDock: View {
 
             Divider()
 
-            HStack(spacing: 10) {
-                Button(proActionTitle(copy: copy)) {
-                    isLicenseSheetPresented = true
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Button(LumiCatLicense.actionTitle(
+                        for: licenseManager.state,
+                        manageTitle: "Manage License…".localized,
+                        copy: copy
+                    )) {
+                        isLicenseSheetPresented = true
+                    }
+                    .modifier(CaptureActionStyle(prominent: true))
+                    .tint(palette.accent)
+
+                    if LumiCatLicense.showsRevalidateAction(for: licenseManager.state) {
+                        Button(copy.revalidate) {
+                            Task { await licenseManager.revalidate() }
+                        }
+                        .modifier(CaptureActionStyle(prominent: false))
+                        .disabled(licenseManager.isBusy)
+                    }
+                    Spacer(minLength: 0)
                 }
-                .modifier(CaptureActionStyle(prominent: true))
-                .tint(palette.accent)
 
                 if licenseManager.isPro, !licenseManager.maskedLicenseKey.isEmpty {
                     Text(licenseManager.maskedLicenseKey)
@@ -644,31 +709,33 @@ struct SettingsDock: View {
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 0)
+
+                if let message = LumiCatLicense.localizedErrorMessage(
+                    for: licenseManager.lastError,
+                    state: licenseManager.state,
+                    copy: copy
+                ) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.coral)
+                        Text(message)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(palette.segmentBackground)
+                    )
+                }
             }
             .padding(.vertical, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func proStatusSubtitle(copy: ProLicenseCopy) -> String {
-        switch licenseManager.state {
-        case .pro:
-            return copy.proActiveSubtitle
-        case .expired:
-            return copy.expiredSubtitle
-        case .free, .trial, .offlineGrace:
-            return "\(copy.subtitle) · \(LumiCatLicense.priceDisplay)"
-        }
-    }
-
-    private func proActionTitle(copy: ProLicenseCopy) -> String {
-        switch licenseManager.state {
-        case .free, .trial:
-            return copy.title(appName: LumiCatLicense.appName)
-        case .pro, .offlineGrace, .expired:
-            return "Manage License…".localized
-        }
     }
 
 }

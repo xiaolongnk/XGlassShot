@@ -1,5 +1,7 @@
 import Vision
-import AppKit
+import ImageIO
+import CoreGraphics
+import Foundation
 
 @available(macOS 12.3, *)
 final class OCRManager {
@@ -11,8 +13,11 @@ final class OCRManager {
     }
 
     nonisolated private static func recognize(at url: URL) throws -> String {
-        guard let image = NSImage(contentsOf: url),
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw OCRError.imageLoadFailed
         }
         let request = VNRecognizeTextRequest()

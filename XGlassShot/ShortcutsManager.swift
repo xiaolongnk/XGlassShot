@@ -313,18 +313,29 @@ final class ShortcutsManager: ObservableObject {
     }
 
     private func handleCaptureZone() {
-        SettingsPresentation.shared.isPresented = false
-        recordingFormat = .mov
-        OverlayManager.shared.showSelectionOverlay()
+        handleRecordingShortcut(format: .mov)
     }
 
     private func handleCaptureGIF() {
-        SettingsPresentation.shared.isPresented = false
-        recordingFormat = .gif
-        OverlayManager.shared.showSelectionOverlay()
+        handleRecordingShortcut(format: .gif)
+    }
+
+    private func handleRecordingShortcut(format: RecordingFormat) {
+        let overlay = OverlayManager.shared
+        switch overlay.session.recordingShortcutAction() {
+        case .startSelection:
+            SettingsPresentation.shared.isPresented = false
+            recordingFormat = format
+            overlay.showSelectionOverlay()
+        case .stopActiveRecording:
+            Task { await overlay.stopRecording() }
+        case .ignoreBusy:
+            return
+        }
     }
 
     private func handleCaptureScreenshot() {
+        guard !OverlayManager.shared.isBusy else { return }
         SettingsPresentation.shared.isPresented = false
         OverlayManager.shared.showScreenshotOverlay()
     }

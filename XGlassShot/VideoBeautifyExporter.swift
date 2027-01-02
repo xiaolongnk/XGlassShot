@@ -1088,29 +1088,35 @@ nonisolated enum VideoBeautifyExporter {
         let end = CMTime(seconds: trim.upperBound, preferredTimescale: 600)
         reader.timeRange = CMTimeRange(start: start, end: end)
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let session = MovieEncodeSession(
-                writer: writer,
-                reader: reader,
-                videoOutput: videoOutput,
-                videoInput: videoInput,
-                adaptor: adaptor,
-                audioOutput: audioOutput,
-                audioInput: audioInput,
-                plan: plan,
-                backdrop: backdrop,
-                rotation: rotation,
-                includeShadow: includeShadow,
-                startTime: start,
-                totalDuration: duration,
-                progress: progress
-            ) { result in
-                switch result {
-                case .success: continuation.resume()
-                case .failure(let error): continuation.resume(throwing: error)
+        let cancellationGate = MovieEncodeCancellationGate()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let session = MovieEncodeSession(
+                    writer: writer,
+                    reader: reader,
+                    videoOutput: videoOutput,
+                    videoInput: videoInput,
+                    adaptor: adaptor,
+                    audioOutput: audioOutput,
+                    audioInput: audioInput,
+                    plan: plan,
+                    backdrop: backdrop,
+                    rotation: rotation,
+                    includeShadow: includeShadow,
+                    startTime: start,
+                    totalDuration: duration,
+                    progress: progress
+                ) { result in
+                    switch result {
+                    case .success: continuation.resume()
+                    case .failure(let error): continuation.resume(throwing: error)
+                    }
                 }
+                cancellationGate.attach(session)
+                session.start()
             }
-            session.start()
+        } onCancel: {
+            cancellationGate.cancel()
         }
     }
 
@@ -1186,6 +1192,30 @@ nonisolated enum VideoBeautifyExporter {
 
 // MARK: - Movie encode session (reader/writer pumps on a serial queue)
 
+nonisolated private final class MovieEncodeCancellationGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var session: MovieEncodeSession?
+    private var isCancelled = false
+
+    func attach(_ session: MovieEncodeSession) {
+        lock.lock()
+        self.session = session
+        let shouldCancel = isCancelled
+        lock.unlock()
+        if shouldCancel {
+            session.cancel()
+        }
+    }
+
+    func cancel() {
+        lock.lock()
+        isCancelled = true
+        let activeSession = session
+        lock.unlock()
+        activeSession?.cancel()
+    }
+}
+
 nonisolated private final class MovieEncodeSession: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.lumicat.video-beautify.encode")
     private let writer: AVAssetWriter
@@ -1247,6 +1277,7 @@ nonisolated private final class MovieEncodeSession: @unchecked Sendable {
 
     func start() {
         queue.async { [self] in
+            guard !finished else { return }
             guard writer.startWriting() else {
                 complete(.failure(writer.error ?? VideoBeautifyError.writerFailed("could not start writer")))
                 return
@@ -1270,61 +1301,93 @@ nonisolated private final class MovieEncodeSession: @unchecked Sendable {
         }
     }
 
+    func cancel() {
+        queue.async { [self] in
+            complete(.failure(CancellationError()))
+        }
+    }
+
+    private enum PumpOutcome {
+        case nextSample
+        case endOfTrack
+        case failed(Error)
+    }
+
     private func pumpVideo() {
         while videoInput.isReadyForMoreMediaData && !finished {
-            guard let sample = videoOutput.copyNextSampleBuffer() else {
+            let outcome: PumpOutcome = autoreleasepool {
+                guard let sample = videoOutput.copyNextSampleBuffer() else {
+                    return .endOfTrack
+                }
+                let pts = CMSampleBufferGetPresentationTimeStamp(sample)
+                guard let imageBuffer = CMSampleBufferGetImageBuffer(sample) else {
+                    return .nextSample
+                }
+                let ciImage = CIImage(cvPixelBuffer: imageBuffer)
+                guard let source = ciContext.createCGImage(ciImage, from: ciImage.extent) else {
+                    return .failed(VideoBeautifyError.rendererUnavailable)
+                }
+                guard let pool = adaptor.pixelBufferPool else {
+                    return .failed(VideoBeautifyError.writerFailed("pixel buffer pool unavailable"))
+                }
+                var bufferOut: CVPixelBuffer?
+                guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &bufferOut) == kCVReturnSuccess,
+                      let pixelBuffer = bufferOut else {
+                    return .failed(VideoBeautifyError.writerFailed("could not allocate frame buffer"))
+                }
+                guard VideoFrameCompositor.render(
+                    source: source,
+                    backdrop: backdrop,
+                    plan: plan,
+                    rotationQuarterTurns: rotation,
+                    includeShadow: includeShadow,
+                    intoPixelBuffer: pixelBuffer
+                ) else {
+                    return .failed(VideoBeautifyError.rendererUnavailable)
+                }
+                guard adaptor.append(pixelBuffer, withPresentationTime: pts) else {
+                    return .failed(writer.error ?? VideoBeautifyError.writerFailed("frame append failed"))
+                }
+                reportProgress(pts: pts)
+                return .nextSample
+            }
+            switch outcome {
+            case .nextSample:
+                continue
+            case .endOfTrack:
                 videoDone = true
                 videoInput.markAsFinished()
                 maybeFinish()
                 return
-            }
-            let pts = CMSampleBufferGetPresentationTimeStamp(sample)
-            guard let imageBuffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-            let ciImage = CIImage(cvPixelBuffer: imageBuffer)
-            guard let source = ciContext.createCGImage(ciImage, from: ciImage.extent) else {
-                fail(VideoBeautifyError.rendererUnavailable)
+            case .failed(let error):
+                fail(error)
                 return
             }
-            guard let pool = adaptor.pixelBufferPool else {
-                fail(VideoBeautifyError.writerFailed("pixel buffer pool unavailable"))
-                return
-            }
-            var bufferOut: CVPixelBuffer?
-            guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &bufferOut) == kCVReturnSuccess,
-                  let pixelBuffer = bufferOut else {
-                fail(VideoBeautifyError.writerFailed("could not allocate frame buffer"))
-                return
-            }
-            guard VideoFrameCompositor.render(
-                source: source,
-                backdrop: backdrop,
-                plan: plan,
-                rotationQuarterTurns: rotation,
-                includeShadow: includeShadow,
-                intoPixelBuffer: pixelBuffer
-            ) else {
-                fail(VideoBeautifyError.rendererUnavailable)
-                return
-            }
-            guard adaptor.append(pixelBuffer, withPresentationTime: pts) else {
-                fail(writer.error ?? VideoBeautifyError.writerFailed("frame append failed"))
-                return
-            }
-            reportProgress(pts: pts)
         }
     }
 
     private func pumpAudio() {
         guard let audioInput, let audioOutput else { return }
         while audioInput.isReadyForMoreMediaData && !finished {
-            guard let sample = audioOutput.copyNextSampleBuffer() else {
+            let outcome: PumpOutcome = autoreleasepool {
+                guard let sample = audioOutput.copyNextSampleBuffer() else {
+                    return .endOfTrack
+                }
+                if !audioInput.append(sample) {
+                    return .failed(writer.error ?? VideoBeautifyError.writerFailed("audio append failed"))
+                }
+                return .nextSample
+            }
+            switch outcome {
+            case .nextSample:
+                continue
+            case .endOfTrack:
                 audioDone = true
                 audioInput.markAsFinished()
                 maybeFinish()
                 return
-            }
-            if !audioInput.append(sample) {
-                fail(writer.error ?? VideoBeautifyError.writerFailed("audio append failed"))
+            case .failed(let error):
+                fail(error)
                 return
             }
         }
@@ -1445,32 +1508,47 @@ nonisolated private final class GIFEncodeWork: @unchecked Sendable {
         var lastProgress = -1.0
         let epsilon = frameDelay * 0.25
 
-        while let sample = output.copyNextSampleBuffer(), nextIndex < targetTimes.count {
-            let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
-            guard pts.isFinite, pts + epsilon >= targetTimes[nextIndex] else { continue }
-            guard let imageBuffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-            let ciImage = CIImage(cvPixelBuffer: imageBuffer)
-            guard let source = ciContext.createCGImage(ciImage, from: ciImage.extent) else { continue }
-            guard let composed = VideoFrameCompositor.compose(
-                source: source,
-                backdrop: backdrop,
-                plan: plan,
-                rotationQuarterTurns: rotation,
-                includeShadow: includeShadow
-            ) else { continue }
-            CGImageDestinationAddImage(destination, composed, frameProps as CFDictionary)
-            appended += 1
-            // Advance past every target time this frame satisfies.
-            while nextIndex < targetTimes.count && targetTimes[nextIndex] <= pts + epsilon {
-                nextIndex += 1
+        while nextIndex < targetTimes.count {
+            if Task.isCancelled {
+                reader.cancelReading()
+                throw CancellationError()
             }
-            if let progress {
-                let value = min(max((pts - trim.lowerBound) / max(duration, 0.01), 0), 0.99)
-                if value - lastProgress >= 0.01 {
-                    lastProgress = value
-                    progress(value)
+            var reachedEnd = false
+            autoreleasepool {
+                guard let sample = output.copyNextSampleBuffer() else {
+                    reachedEnd = true
+                    return
+                }
+                let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
+                guard pts.isFinite, pts + epsilon >= targetTimes[nextIndex] else { return }
+                guard let imageBuffer = CMSampleBufferGetImageBuffer(sample) else { return }
+                let ciImage = CIImage(cvPixelBuffer: imageBuffer)
+                guard let source = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
+                guard let composed = VideoFrameCompositor.compose(
+                    source: source,
+                    backdrop: backdrop,
+                    plan: plan,
+                    rotationQuarterTurns: rotation,
+                    includeShadow: includeShadow
+                ) else { return }
+                CGImageDestinationAddImage(destination, composed, frameProps as CFDictionary)
+                appended += 1
+                // Advance past every target time this frame satisfies.
+                while nextIndex < targetTimes.count && targetTimes[nextIndex] <= pts + epsilon {
+                    nextIndex += 1
+                }
+                if let progress {
+                    let value = min(max((pts - trim.lowerBound) / max(duration, 0.01), 0), 0.99)
+                    if value - lastProgress >= 0.01 {
+                        lastProgress = value
+                        progress(value)
+                    }
                 }
             }
+            if reachedEnd { break }
+        }
+        if reader.status == .reading {
+            reader.cancelReading()
         }
         if reader.status == .failed { throw reader.error ?? VideoBeautifyError.unreadableVideo }
         guard appended > 0 else { throw VideoBeautifyError.noFramesExtracted }

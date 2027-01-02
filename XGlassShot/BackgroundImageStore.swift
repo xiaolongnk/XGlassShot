@@ -3,23 +3,34 @@ import ImageIO
 import CoreGraphics
 import UniformTypeIdentifiers
 
-/// Keeps a bounded, metadata-free copy so wallpaper survives moving the original file.
+/// Keeps a bounded, metadata-free copy so wallpaper survives moving the original file
+/// and retains read access across App Sandbox restarts.
 nonisolated struct BackgroundImageStore: Sendable {
     let directory: URL
-    var imageURL: URL { directory.appendingPathComponent("background.png") }
+    var filename: String = "background.png"
+    var maxPixelSize: Int = 2400
+    var imageURL: URL { directory.appendingPathComponent(filename) }
 
     static var applicationStore: Self {
         Self(directory: URL.applicationSupportDirectory.appendingPathComponent("GlassCap/Appearance", isDirectory: true))
     }
 
+    static var studioBackdropStore: Self {
+        Self(
+            directory: URL.applicationSupportDirectory.appendingPathComponent("GlassCap/Appearance", isDirectory: true),
+            filename: "studio-backdrop.png",
+            maxPixelSize: 3840
+        )
+    }
+
     enum ImportError: Error { case unreadableImage, encodingFailed }
 
-    func load() -> CGImage? { CaptureThumbnail.image(at: imageURL, maxPixelSize: 2400) }
+    func load() -> CGImage? { CaptureThumbnail.image(at: imageURL, maxPixelSize: maxPixelSize) }
 
     func importImage(from url: URL) throws -> CGImage {
         let granted = url.startAccessingSecurityScopedResource()
         defer { if granted { url.stopAccessingSecurityScopedResource() } }
-        guard let image = CaptureThumbnail.image(at: url, maxPixelSize: 2400) else {
+        guard let image = CaptureThumbnail.image(at: url, maxPixelSize: maxPixelSize) else {
             throw ImportError.unreadableImage
         }
         let data = NSMutableData()

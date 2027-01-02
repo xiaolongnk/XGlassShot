@@ -69,20 +69,46 @@ nonisolated enum CaptureThumbnail {
         return metadata
     }
 
+    static func invalidate(url: URL) {
+        mediaCache.invalidate(pathPrefix: "\(CaptureHistory.normalizedURL(url).path)|")
+    }
+
     private static func cacheKey(for url: URL, suffix: String) -> String {
         "\(CaptureHistory.normalizedURL(url).path)|\(suffix)"
     }
 }
 
-/// Process-wide, lock-protected thumbnail/metadata cache shared by history
-/// rows, the preview card and the topbar metadata pill.
+/// Process-wide, lock-protected, bounded LRU thumbnail/metadata cache shared by
+/// history rows, the preview card and the topbar metadata pill.
 nonisolated final class VideoMediaCache: @unchecked Sendable {
     static let shared = VideoMediaCache()
 
+    let maxThumbnails: Int
+    let maxMetadata: Int
+
     private let lock = NSLock()
     private var thumbnails: [String: CGImage] = [:]
+    private var thumbnailOrder: [String] = []
     private var metadata: [String: CaptureThumbnail.VideoMetadata] = [:]
+    private var metadataOrder: [String] = []
     private var inFlight: [String: Task<CGImage?, Never>] = [:]
+
+    init(maxThumbnails: Int = 64, maxMetadata: Int = 128) {
+        self.maxThumbnails = max(1, maxThumbnails)
+        self.maxMetadata = max(1, maxMetadata)
+    }
+
+    var cachedThumbnailCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return thumbnails.count
+    }
+
+    var cachedMetadataCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return metadata.count
+    }
 
     func thumbnail(
         forKey key: String,
@@ -90,6 +116,7 @@ nonisolated final class VideoMediaCache: @unchecked Sendable {
     ) async -> CGImage? {
         lock.lock()
         if let cached = thumbnails[key] {
+            touchKey(key, in: &thumbnailOrder)
             lock.unlock()
             return cached
         }
@@ -105,7 +132,11 @@ nonisolated final class VideoMediaCache: @unchecked Sendable {
 
         lock.lock()
         inFlight[key] = nil
-        if let image { thumbnails[key] = image }
+        if let image {
+            thumbnails[key] = image
+            touchKey(key, in: &thumbnailOrder)
+            evictIfNeeded(dict: &thumbnails, order: &thumbnailOrder, limit: maxThumbnails)
+        }
         lock.unlock()
         return image
     }
@@ -113,12 +144,43 @@ nonisolated final class VideoMediaCache: @unchecked Sendable {
     func metadata(forKey key: String) -> CaptureThumbnail.VideoMetadata? {
         lock.lock()
         defer { lock.unlock() }
-        return metadata[key]
+        guard let value = metadata[key] else { return nil }
+        touchKey(key, in: &metadataOrder)
+        return value
     }
 
     func setMetadata(_ value: CaptureThumbnail.VideoMetadata, forKey key: String) {
         lock.lock()
         defer { lock.unlock() }
         metadata[key] = value
+        touchKey(key, in: &metadataOrder)
+        evictIfNeeded(dict: &metadata, order: &metadataOrder, limit: maxMetadata)
+    }
+
+    func invalidate(pathPrefix: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let thumbKeys = thumbnails.keys.filter { $0.hasPrefix(pathPrefix) }
+        for key in thumbKeys {
+            thumbnails.removeValue(forKey: key)
+            thumbnailOrder.removeAll { $0 == key }
+        }
+        let metaKeys = metadata.keys.filter { $0.hasPrefix(pathPrefix) }
+        for key in metaKeys {
+            metadata.removeValue(forKey: key)
+            metadataOrder.removeAll { $0 == key }
+        }
+    }
+
+    private func touchKey(_ key: String, in order: inout [String]) {
+        order.removeAll { $0 == key }
+        order.append(key)
+    }
+
+    private func evictIfNeeded<V>(dict: inout [String: V], order: inout [String], limit: Int) {
+        while dict.count > limit, !order.isEmpty {
+            let oldest = order.removeFirst()
+            dict.removeValue(forKey: oldest)
+        }
     }
 }
